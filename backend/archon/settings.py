@@ -13,6 +13,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from archon.core.contracts.weather import Location
 from archon.modules.ai_providers.config import FAKE_PROVIDER, ProvidersConfig
 from archon.modules.knowledge.config import KnowledgeConfig
+from archon.modules.voice.config import VoiceConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ENV_FILE = REPO_ROOT / ".env"
@@ -31,6 +32,8 @@ class EnvSettings(BaseSettings):
     # "memory" keeps the Knowledge Base only until the backend stops (no database needed).
     archon_knowledge_store: Literal["database", "memory"] = "database"
     archon_config_dir: Path = REPO_ROOT / "config"
+    # Downloaded speech models (scripts/download_voice_models.py).
+    archon_models_dir: Path = REPO_ROOT / "models"
     flask_run_host: str = "127.0.0.1"
     flask_run_port: int = 5000
     # Where "what's the weather" looks. Kept in .env so your location is never committed.
@@ -91,6 +94,7 @@ class Settings(BaseModel):
     providers: ProvidersConfig
     permissions: PermissionsConfig
     knowledge: KnowledgeConfig
+    voice: VoiceConfig
     # Provider API keys, by environment variable name.
     secrets: dict[str, SecretStr]
 
@@ -131,5 +135,6 @@ def load_settings(env_file: Path | None = DEFAULT_ENV_FILE) -> Settings:
         providers=providers,
         permissions=PermissionsConfig.model_validate(_read_yaml(config_dir / "permissions.yaml")),
         knowledge=KnowledgeConfig.model_validate(_read_yaml(config_dir / "knowledge.yaml")),
+        voice=VoiceConfig.model_validate(_read_yaml(config_dir / "voice.yaml")),
         secrets=secrets,
     )

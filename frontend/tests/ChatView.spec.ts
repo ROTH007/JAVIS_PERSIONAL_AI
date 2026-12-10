@@ -24,6 +24,7 @@ class FakeEventSource {
 describe('ChatView', () => {
   beforeEach(() => {
     localStorage.clear()
+    localStorage.setItem('archon.muted', 'true') // speech is covered in Voice.spec.ts
     setActivePinia(createPinia())
     vi.stubGlobal('EventSource', FakeEventSource)
     vi.stubGlobal(

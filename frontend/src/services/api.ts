@@ -218,6 +218,29 @@ export const api = {
     request<{ messages: ChatMessage[] }>('GET', `/conversations/${encodeURIComponent(id)}`),
   deleteConversation: (id: string) =>
     request<void>('DELETE', `/conversations/${encodeURIComponent(id)}`),
+  /** A WAV of the text being spoken, or null if there is nothing to say. */
+  async speak(text: string): Promise<Blob | null> {
+    const response = await fetch(`${BASE}/voice/speak`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    })
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null)
+      throw new ApiError(response.status, detail?.error ?? response.statusText)
+    }
+    return response.status === 204 ? null : response.blob()
+  },
+  async transcribe(audio: Blob): Promise<{ text: string }> {
+    const form = new FormData()
+    form.append('audio', audio, 'speech')
+    const response = await fetch(`${BASE}/voice/transcribe`, { method: 'POST', body: form })
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null)
+      throw new ApiError(response.status, detail?.error ?? response.statusText)
+    }
+    return response.json()
+  },
   providers: () => request<ProviderList>('GET', '/providers'),
   systemHealth: () => request<HealthReport>('GET', '/system/health'),
   settings: () => request<AppSettings>('GET', '/settings'),

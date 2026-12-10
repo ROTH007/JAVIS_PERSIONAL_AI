@@ -23,6 +23,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "ARCHON_HISTORY",
         "ARCHON_KNOWLEDGE_STORE",
         "ARCHON_CONFIG_DIR",
+        "ARCHON_MODELS_DIR",
         "FLASK_RUN_HOST",
         "FLASK_RUN_PORT",
         "WEATHER_CITY",

@@ -6,6 +6,7 @@ import CoreHero from '../components/dashboard/CoreHero.vue'
 import GaugeRing from '../components/dashboard/GaugeRing.vue'
 import StatDetail, { type StatKind } from '../components/hud/StatDetail.vue'
 import UsageGraph from '../components/dashboard/UsageGraph.vue'
+import MicButton from '../components/MicButton.vue'
 import NavIcon from '../components/NavIcon.vue'
 import { t, type MessageKey } from '../i18n'
 import { useChatStore } from '../stores/chat'
@@ -239,15 +240,7 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
     </div>
 
     <form class="panel sticky bottom-0 mt-auto flex items-center gap-2 p-2" @submit.prevent="ask(command)">
-      <button
-        type="button"
-        disabled
-        class="rounded-full border border-surface-line p-2.5 text-slate-500"
-        :title="t('dashboard.voiceSoon')"
-        :aria-label="t('dashboard.voiceSoon')"
-      >
-        <NavIcon name="mic" />
-      </button>
+      <MicButton :disabled="chat.busy" @text="ask" />
       <input
         v-model="command"
         class="min-w-0 flex-1 bg-transparent px-2 py-2 outline-none placeholder:text-slate-500"

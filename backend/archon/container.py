@@ -9,6 +9,8 @@ from archon.adapters.db.session import is_reachable, make_engine, make_session_f
 from archon.adapters.embeddings import build_embedder
 from archon.adapters.llm import build_llm_provider
 from archon.adapters.os.psutil_probe import PsutilSystemProbe
+from archon.adapters.speech.piper_voice import PiperSpeech
+from archon.adapters.speech.whisper import WhisperTranscriber
 from archon.adapters.weather.open_meteo import OpenMeteoWeather
 from archon.api.deps import Services
 from archon.core.contracts.conversations import ConversationRepository
@@ -82,8 +84,17 @@ def build_services(
     if weather is None and location is not None:
         weather = OpenMeteoWeather(location)
 
+    models_dir = settings.env.archon_models_dir
+    voice = settings.voice
+
     return Services(
         settings=settings,
+        tts=PiperSpeech(models_dir / "piper" / f"{voice.tts.voice}.onnx"),
+        stt=WhisperTranscriber(
+            models_dir / "whisper" / voice.stt.model,
+            compute_type=voice.stt.compute_type,
+            threads=voice.stt.threads,
+        ),
         providers=manager,
         pipeline=ArchonPipeline(
             manager,

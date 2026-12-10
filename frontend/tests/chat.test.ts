@@ -37,6 +37,7 @@ const list: [number, unknown] = [200, { conversations: [{ id: 'c1', title: 'Earl
 describe('chat', () => {
   beforeEach(() => {
     localStorage.clear()
+    localStorage.setItem('archon.muted', 'true') // speech is covered in Voice.spec.ts
     setActivePinia(createPinia())
     vi.stubGlobal('EventSource', FakeEventSource)
   })

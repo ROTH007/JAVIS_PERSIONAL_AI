@@ -39,3 +39,11 @@ class StorageUnavailable(Exception):
 
 class WeatherUnavailable(Exception):
     """The weather service could not be read."""
+
+
+class SpeechUnavailable(Exception):
+    """A speech model is missing or cannot run."""
+
+
+class InvalidAudio(Exception):
+    """The recording cannot be used."""

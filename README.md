@@ -89,6 +89,23 @@ The home page shows live system readings, provider status, knowledge counts, qui
 recent activity and a command bar that starts a new chat. Readings are sampled every 15 seconds
 while the tab is visible. GPU and voice input are shown as unavailable: they are not built.
 
+## Voice
+
+Download the speech models once (about 200 MB, needs internet):
+
+```powershell
+backend\.venv\Scripts\python.exe scripts\download_voice_models.py
+```
+
+- **Talk:** on the Chat page, hold the mic button (or focus it and hold Space), speak, release.
+  faster-whisper turns the recording into text on this machine, and it is sent like a typed
+  message, so "check my laptop" works by voice too. English only.
+- **Listen:** replies are read aloud with Piper. The speaker button on the Chat page mutes it.
+
+Audio is never saved or sent anywhere. Voice and speech model are set in `config/voice.yaml`.
+Licences: Piper is GPL-3.0; the default voice (`en_GB-northern_english_male-medium`) is trained
+on [OpenSLR 83](https://www.openslr.org/83/) data, CC BY-SA 4.0.
+
 ## Time and weather
 
 The model has no clock, so the app gives it one: obvious time and date questions get this

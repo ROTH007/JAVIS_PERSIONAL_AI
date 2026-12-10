@@ -8,6 +8,7 @@ import {
   type ChatMessage,
   type ConversationSummary,
 } from '../services/api'
+import { useVoiceStore } from './voice'
 
 /** Only the id is kept in the browser; the transcript lives in the backend. */
 const CURRENT_KEY = 'archon.conversation'
@@ -18,6 +19,7 @@ export const useChatStore = defineStore('chat', () => {
   const currentId = ref<string | null>(localStorage.getItem(CURRENT_KEY))
   const busy = ref(false)
   const error = ref<string | null>(null)
+  const voice = useVoiceStore()
 
   const describe = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -84,6 +86,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!content || busy.value) return
     busy.value = true
     error.value = null
+    voice.stop()
     messages.value.push({ role: 'user', content })
     try {
       const task = await api.startChat(content, currentId.value)
@@ -99,6 +102,7 @@ export const useChatStore = defineStore('chat', () => {
             messages.value[index]!.sources = sources
           },
         )
+        void voice.speak(messages.value[index]!.content)
       } finally {
         if (!messages.value[index]!.content) messages.value.splice(index, 1)
       }
