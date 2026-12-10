@@ -1,0 +1,9 @@
+# Knowledge Base governance settings (modules/knowledge).
+categories: [User, Project, Technical, System, Operational]
+
+trust_status: [Trusted, User-provided, Pending, Outdated, Rejected, Archived]
+access_level: [Normal, Restricted]
+
+revalidation_days:            # proposed defaults, to be agreed
+  System: 30
+  Technical: 180

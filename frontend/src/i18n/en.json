@@ -1,0 +1,19 @@
+{
+  "app.name": "ARCHON",
+  "app.tagline": "At your service",
+  "nav.chat": "Chat",
+  "nav.knowledge": "Knowledge",
+  "nav.approvals": "Approvals",
+  "nav.status": "Status",
+  "nav.settings": "Settings",
+  "chat.placeholder": "Ask ARCHON anything…",
+  "chat.send": "Send",
+  "chat.empty": "Good day, sir. How may I help?",
+  "placeholder.soon": "Arrives in {phase}.",
+  "status.providers": "AI providers",
+  "status.refresh": "Refresh",
+  "settings.cloud": "Allow cloud provider",
+  "settings.key": "Cloud API key",
+  "settings.keySet": "A key is set (it is never shown).",
+  "settings.save": "Save key"
+}

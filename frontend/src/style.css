@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* ARCHON theme: dark navy with a cyan accent. Tailwind v4 reads theme tokens from CSS. */
+@theme {
+  --color-navy-950: #050b18;
+  --color-navy-900: #0a1428;
+  --color-navy-800: #12203b;
+  --color-navy-700: #1c2e52;
+  --color-accent: #22d3ee;
+  --color-accent-dim: #0e7490;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  @apply bg-navy-950 text-slate-200 antialiased;
+}
