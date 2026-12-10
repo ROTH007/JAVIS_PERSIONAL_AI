@@ -1,14 +1,12 @@
-"""Audit endpoints. Stubs returning 501 until Phase 4."""
+"""Audit routes. Not implemented yet."""
 
-from __future__ import annotations
+from typing import NoReturn
 
-from archon.api._stubs import stub_blueprint
+from flask import Blueprint, abort
 
-bp = stub_blueprint(
-    "audit",
-    "/audit",
-    "Phase 4",
-    [
-        ("GET", ""),
-    ],
-)
+bp = Blueprint("audit", __name__, url_prefix="/audit")
+
+
+@bp.get("")
+def entries() -> NoReturn:
+    abort(501)

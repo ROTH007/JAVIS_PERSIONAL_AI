@@ -1,100 +1,111 @@
-// Typed wrapper for the ARCHON backend at /api/v1.
+const BASE = '/api/v1'
 
-export interface HealthStatus {
+export interface Health {
   provider: string
   available: boolean
   latency_ms: number | null
   detail: string | null
 }
 
-export interface ProviderInfo {
+export interface Provider {
   name: string
   kind: 'local' | 'cloud'
   enabled: boolean
   models: Record<string, string>
-  health: HealthStatus | null
+  health: Health
 }
 
-export interface ProvidersResponse {
+export interface ProviderList {
   cloud_enabled: boolean
   default_provider: string
-  override: string | null
-  providers: ProviderInfo[]
-  routes: Record<string, { provider: string; model: string }[]>
+  providers: Provider[]
 }
 
-export interface PublicSettings {
-  env: string
-  cloud_enabled: boolean
-  default_provider: string
-  provider_override: string | null
-  claude_key_set: boolean
-}
-
-export interface ChatStart {
+export interface ChatTask {
   task_id: string
-  stream_url: string
+  conversation_id: string
 }
 
-const BASE = '/api/v1'
+export interface ConversationSummary {
+  id: string
+  title: string
+  updated_at: string
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface SecretState {
+  id: string
+  provider: string
+  is_set: boolean
+}
+
+export interface AppSettings {
+  environment: string
+  language: string
+  cloud_enabled: boolean
+  secrets: SecretState[]
+}
 
 export class ApiError extends Error {
-  status: number
-
-  constructor(status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message)
-    this.status = status
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.detail ?? res.statusText)
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null)
+    throw new ApiError(response.status, detail?.error ?? response.statusText)
   }
-  return (res.status === 204 ? undefined : await res.json()) as T
+  return (response.status === 204 ? undefined : await response.json()) as T
 }
 
 export const api = {
-  health: () => request<{ status: string }>('/health'),
-  providers: () => request<ProvidersResponse>('/providers'),
-  testProvider: (name: string) => request<HealthStatus>(`/providers/${name}/test`, { method: 'POST' }),
-  settings: () => request<PublicSettings>('/settings'),
-  updateSettings: (body: Partial<Pick<PublicSettings, 'cloud_enabled'>>) =>
-    request<PublicSettings>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
-  setClaudeKey: (apiKey: string) =>
-    request<void>('/settings/secrets/claude-key', {
-      method: 'PUT',
-      body: JSON.stringify({ api_key: apiKey }),
+  startChat: (message: string, conversationId: string | null) =>
+    request<ChatTask>('POST', '/chat', {
+      message,
+      stream: true,
+      conversation_id: conversationId ?? undefined,
     }),
-  startChat: (message: string) =>
-    request<ChatStart>('/chat', { method: 'POST', body: JSON.stringify({ message }) }),
+  conversations: () => request<{ conversations: ConversationSummary[] }>('GET', '/conversations'),
+  conversation: (id: string) =>
+    request<{ messages: ChatMessage[] }>('GET', `/conversations/${encodeURIComponent(id)}`),
+  deleteConversation: (id: string) =>
+    request<void>('DELETE', `/conversations/${encodeURIComponent(id)}`),
+  providers: () => request<ProviderList>('GET', '/providers'),
+  settings: () => request<AppSettings>('GET', '/settings'),
+  setSecret: (id: string, value: string) =>
+    request<void>('PUT', `/settings/secrets/${encodeURIComponent(id)}`, { value }),
 }
 
-export interface StreamHandlers {
-  onToken: (text: string) => void
-  onStep?: (steps: string[]) => void
-  onError?: (detail: string) => void
-  onDone?: () => void
-}
-
-/** Subscribe to a chat task's Server-Sent Events stream. Returns a function that closes it. */
-export function streamChat(streamUrl: string, handlers: StreamHandlers): () => void {
-  const source = new EventSource(streamUrl)
-  source.addEventListener('token', (e) => handlers.onToken(JSON.parse((e as MessageEvent).data).text))
-  source.addEventListener('step', (e) => handlers.onStep?.(JSON.parse((e as MessageEvent).data).steps))
-  source.addEventListener('error', (e) => {
-    const data = (e as MessageEvent).data
-    handlers.onError?.(data ? JSON.parse(data).detail : 'connection lost')
-    source.close()
+/** Reads the SSE reply stream, calling onToken for each piece. */
+export function streamReply(taskId: string, onToken: (token: string) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const source = new EventSource(`${BASE}/chat/${encodeURIComponent(taskId)}/stream`)
+    source.onmessage = (event) => onToken(JSON.parse(event.data).token)
+    source.addEventListener('done', () => {
+      source.close()
+      resolve()
+    })
+    source.addEventListener('failed', (event) => {
+      source.close()
+      reject(new ApiError(503, JSON.parse((event as MessageEvent).data).error))
+    })
+    source.onerror = () => {
+      source.close()
+      reject(new ApiError(0, 'stream interrupted'))
+    }
   })
-  source.addEventListener('done', () => {
-    handlers.onDone?.()
-    source.close()
-  })
-  return () => source.close()
 }

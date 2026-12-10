@@ -1,44 +1,51 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+
 import { t } from '../i18n'
 import { useSettingsStore } from '../stores/settings'
 
 const store = useSettingsStore()
-const key = ref('')
-onMounted(() => store.load())
+const value = ref('')
+onMounted(store.load)
 
-async function saveKey(): Promise<void> {
-  await store.saveKey(key.value)
-  key.value = ''
+async function save(id: string) {
+  const secret = value.value
+  value.value = ''
+  await store.saveSecret(id, secret)
 }
 </script>
 
 <template>
-  <section class="max-w-xl space-y-8 p-8">
-    <h1 class="text-2xl font-semibold text-slate-100">{{ t('nav.settings') }}</h1>
-    <label v-if="store.settings" class="flex items-center gap-3">
-      <input
-        type="checkbox"
-        :checked="store.settings.cloud_enabled"
-        class="h-4 w-4 accent-cyan-400"
-        @change="store.setCloud(($event.target as HTMLInputElement).checked)"
-      />
-      {{ t('settings.cloud') }}
-    </label>
-    <form class="space-y-2" @submit.prevent="saveKey">
-      <label class="block text-sm text-slate-400">{{ t('settings.key') }}</label>
+  <section class="mx-auto max-w-3xl space-y-4">
+    <h2 class="text-lg font-semibold">{{ t('settings.title') }}</h2>
+    <p v-if="store.error" role="alert" class="text-sm text-red-400">{{ store.error }}</p>
+    <form
+      v-for="secret in store.settings?.secrets ?? []"
+      :key="secret.id"
+      class="space-y-2 rounded-lg border border-surface-line bg-surface-raised p-4"
+      @submit.prevent="save(secret.id)"
+    >
+      <label :for="secret.id" class="block font-medium">{{ t('settings.apiKey') }}</label>
+      <p class="text-xs text-slate-500">{{ t('settings.apiKeyHint') }}</p>
+      <p class="text-sm text-accent">
+        {{ secret.is_set ? t('settings.keySet') : t('settings.keyUnset') }}
+      </p>
       <div class="flex gap-2">
         <input
-          v-model="key"
+          :id="secret.id"
+          v-model="value"
           type="password"
           autocomplete="off"
-          class="flex-1 rounded-md border border-navy-700 bg-navy-950 px-3 py-2 outline-none focus:border-accent"
+          class="flex-1 rounded border border-surface-line bg-surface px-3 py-2 outline-none focus:border-accent"
         />
-        <button :disabled="!key" class="rounded-md bg-accent px-4 py-2 text-navy-950 disabled:opacity-40">
+        <button
+          type="submit"
+          :disabled="!value.trim()"
+          class="rounded bg-accent px-4 py-2 text-surface disabled:opacity-40"
+        >
           {{ t('settings.save') }}
         </button>
       </div>
-      <p v-if="store.settings?.claude_key_set" class="text-xs text-slate-500">{{ t('settings.keySet') }}</p>
     </form>
   </section>
 </template>

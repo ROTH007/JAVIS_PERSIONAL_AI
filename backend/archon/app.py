@@ -1,21 +1,19 @@
-"""Flask application factory."""
-
-from __future__ import annotations
+"""Application factory."""
 
 from flask import Flask
 
-from archon.api import register_blueprints
-from archon.container import Container, build_container
+from archon.api import register_api
+from archon.api.deps import EXTENSION_KEY
+from archon.container import build_services
 from archon.logging import configure_logging
-from archon.settings import Settings
+from archon.settings import Settings, load_settings
 
 
-def create_app(settings: Settings | None = None, container: Container | None = None) -> Flask:
-    container = container or build_container(settings)
-    configure_logging(extra_secrets=container.settings.secret_values())
-
+def create_app(settings: Settings | None = None) -> Flask:
+    services = build_services(settings or load_settings())
+    configure_logging(services.secrets.values)
     app = Flask(__name__)
-    app.config["JSON_SORT_KEYS"] = False
-    app.extensions["archon"] = container
-    register_blueprints(app)
+    app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
+    app.extensions[EXTENSION_KEY] = services
+    register_api(app)
     return app

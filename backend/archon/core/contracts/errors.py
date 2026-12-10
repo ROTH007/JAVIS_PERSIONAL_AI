@@ -1,4 +1,4 @@
-"""The one error vocabulary every provider adapter maps its failures to."""
+"""Errors that providers raise. Adapters translate vendor exceptions into these."""
 
 
 class ProviderError(Exception):
@@ -6,24 +6,32 @@ class ProviderError(Exception):
 
 
 class ProviderUnavailable(ProviderError):
-    """Provider is down, unreachable, disabled, or its circuit is open. Triggers fallback."""
+    """The provider cannot be reached or is not usable. Eligible for fallback."""
 
 
 class ProviderTimeout(ProviderError):
-    """Request took too long. Retried with backoff, then falls back."""
+    """The provider did not answer in time. Eligible for fallback."""
 
 
 class RateLimited(ProviderError):
-    """Provider rejected the request for rate reasons. Retried with backoff."""
+    """The provider refused the call because of rate limits."""
 
 
 class ContextTooLong(ProviderError):
-    """Input exceeds the model's context window."""
+    """The request does not fit in the model's context window."""
 
 
 class InvalidOutput(ProviderError):
-    """Model output did not match the requested schema."""
+    """The model's output did not match what was requested."""
 
 
 class AuthError(ProviderError):
-    """Missing or invalid credentials (e.g. a missing cloud API key)."""
+    """Credentials are missing or rejected."""
+
+
+class ConversationNotFound(Exception):
+    """No conversation has that id."""
+
+
+class StorageUnavailable(Exception):
+    """The database cannot be used."""

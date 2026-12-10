@@ -1,133 +1,112 @@
-"""Application settings: environment variables plus validated YAML config.
+"""Environment + YAML configuration, validated at startup."""
 
-Everything is validated at startup, so a bad config fails fast instead of mid-request.
-"""
-
-from __future__ import annotations
-
-from functools import cached_property
+import os
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from dotenv import dotenv_values
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from archon.modules.ai_providers.config import FAKE_PROVIDER, ProvidersConfig
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CONFIG_DIR = REPO_ROOT / "config"
+DEFAULT_ENV_FILE = REPO_ROOT / ".env"
 
 
-class ProviderConfig(BaseModel):
-    kind: Literal["local", "cloud"]
-    enabled: bool = True
-    base_url: str | None = None
-    api_key_env: str | None = None
-    timeout_s: float = 60
+class EnvSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        extra="ignore", env_file_encoding="utf-8", hide_input_in_errors=True
+    )
 
+    database_url: SecretStr = SecretStr("postgresql+psycopg://archon:archon@127.0.0.1:5432/archon")
+    archon_env: str = "development"
+    archon_provider_override: str = ""
+    # "memory" keeps chat history only until the backend stops (no database needed).
+    archon_history: Literal["database", "memory"] = "database"
+    archon_config_dir: Path = REPO_ROOT / "config"
+    flask_run_host: str = "127.0.0.1"
+    flask_run_port: int = 5000
 
-class EmbeddingsConfig(BaseModel):
-    provider: str
-    model_role: str
-    dimensions: int = Field(gt=0, le=2000)  # pgvector HNSW limit for `vector`
-
-
-class RouteEntry(BaseModel):
-    provider: str
-    model_role: str
-
-
-class ProvidersConfig(BaseModel):
-    """Shape of config/providers.yaml."""
-
-    cloud_enabled: bool = False
-    default_provider: str
-    providers: dict[str, ProviderConfig]
-    models: dict[str, dict[str, str]]
-    embeddings: EmbeddingsConfig
-    routing: dict[str, list[RouteEntry]]
-
-    @model_validator(mode="before")
+    @field_validator("archon_provider_override")
     @classmethod
-    def _routes_from_pairs(cls, data: Any) -> Any:
-        """Accept routes written as [provider, role] pairs in YAML."""
-        if isinstance(data, dict) and isinstance(data.get("routing"), dict):
-            data = dict(data)
-            data["routing"] = {
-                task: [
-                    {"provider": e[0], "model_role": e[1]} if isinstance(e, list | tuple) else e
-                    for e in entries
-                ]
-                for task, entries in data["routing"].items()
-            }
-        return data
+    def _only_fake(cls, value: str) -> str:
+        if value not in ("", FAKE_PROVIDER):
+            raise ValueError("ARCHON_PROVIDER_OVERRIDE must be empty or 'fake'")
+        return value
 
-    @model_validator(mode="after")
-    def _check_references(self) -> ProvidersConfig:
-        if self.default_provider not in self.providers:
-            raise ValueError(f"default_provider '{self.default_provider}' is not configured")
-        for task, entries in self.routing.items():
-            if not entries:
-                raise ValueError(f"route '{task}' has no entries")
-            for entry in entries:
-                self._check_entry(f"route '{task}'", entry.provider, entry.model_role)
-        emb = self.embeddings
-        self._check_entry("embeddings", emb.provider, emb.model_role)
-        if self.providers[emb.provider].kind == "cloud":
-            raise ValueError("embeddings must use a local provider (the index must stay local)")
-        for entry in self.routing.get("embedding", []):
-            if self.providers[entry.provider].kind == "cloud":
-                raise ValueError("route 'embedding' must never use a cloud provider")
-        return self
-
-    def _check_entry(self, where: str, provider: str, role: str) -> None:
-        if provider not in self.providers:
-            raise ValueError(f"{where}: unknown provider '{provider}'")
-        if role not in self.models.get(provider, {}):
-            raise ValueError(f"{where}: provider '{provider}' has no model role '{role}'")
-
-    def model_for(self, provider: str, role: str) -> str:
-        return self.models[provider][role]
+    @field_validator("flask_run_host")
+    @classmethod
+    def _loopback_only(cls, value: str) -> str:
+        if value != "localhost" and not ip_address(value).is_loopback:
+            raise ValueError("FLASK_RUN_HOST must be a loopback address (there is no auth yet)")
+        return value
 
 
-def load_providers_config(path: Path) -> ProvidersConfig:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return ProvidersConfig.model_validate(data)
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
-class Settings(BaseSettings):
-    """Environment-driven settings. Secrets are SecretStr so they never print."""
+class Tier(_Strict):
+    name: str
+    description: str
+    default_decision: Literal["allow", "ask", "ask+reauth", "deny"]
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    archon_env: Literal["development", "test", "production"] = "development"
-    database_url: str = "postgresql+psycopg://archon:archon@127.0.0.1:5432/archon"
-    anthropic_api_key: SecretStr | None = None
-    archon_provider_override: Literal["", "fake"] = ""
-    archon_config_dir: Path = DEFAULT_CONFIG_DIR
+class PermissionsConfig(_Strict):
+    tiers: dict[int, Tier]
+    rules: list[dict[str, Any]]
 
-    @cached_property
-    def providers(self) -> ProvidersConfig:
-        return load_providers_config(self.archon_config_dir / "providers.yaml")
+    @field_validator("tiers")
+    @classmethod
+    def _all_tiers(cls, value: dict[int, Tier]) -> dict[int, Tier]:
+        if set(value) != set(range(5)):
+            raise ValueError("tiers 0-4 must all be defined")
+        return value
 
-    @property
-    def use_fake_providers(self) -> bool:
-        return self.archon_provider_override == "fake"
 
-    @property
-    def claude_key_present(self) -> bool:
-        return bool(self.anthropic_api_key and self.anthropic_api_key.get_secret_value())
+class KnowledgeConfig(_Strict):
+    categories: list[str] = Field(min_length=1)
+    trust_status: list[str] = Field(min_length=1)
+    access_level: list[str] = Field(min_length=1)
+    revalidation_days: dict[str, int]
 
-    def secret_values(self) -> list[str]:
-        """Raw secret strings, used only to redact them from logs."""
-        key = self.anthropic_api_key
-        return [key.get_secret_value()] if key and key.get_secret_value() else []
 
-    def public_view(self) -> dict[str, Any]:
-        """Settings safe to return to the frontend. Never includes secrets."""
-        return {
-            "env": self.archon_env,
-            "cloud_enabled": self.providers.cloud_enabled,
-            "default_provider": self.providers.default_provider,
-            "provider_override": self.archon_provider_override or None,
-            "claude_key_set": self.claude_key_present,
-        }
+class Settings(BaseModel):
+    env: EnvSettings
+    providers: ProvidersConfig
+    permissions: PermissionsConfig
+    knowledge: KnowledgeConfig
+    # Provider API keys, by environment variable name.
+    secrets: dict[str, SecretStr]
+
+
+def _read_yaml(path: Path) -> Any:
+    with path.open(encoding="utf-8") as handle:
+        return yaml.safe_load(handle)
+
+
+def load_settings(env_file: Path | None = DEFAULT_ENV_FILE) -> Settings:
+    env = EnvSettings(_env_file=env_file)
+    config_dir = env.archon_config_dir
+    providers = ProvidersConfig.model_validate(_read_yaml(config_dir / "providers.yaml"))
+    if env.archon_provider_override == FAKE_PROVIDER:
+        providers = providers.with_fake_override()
+
+    from_file = dotenv_values(env_file) if env_file else {}
+    secrets: dict[str, SecretStr] = {}
+    for entry in providers.providers.values():
+        if entry.api_key_env:
+            value = os.environ.get(entry.api_key_env) or from_file.get(entry.api_key_env)
+            if value:
+                secrets[entry.api_key_env] = SecretStr(value)
+
+    return Settings(
+        env=env,
+        providers=providers,
+        permissions=PermissionsConfig.model_validate(_read_yaml(config_dir / "permissions.yaml")),
+        knowledge=KnowledgeConfig.model_validate(_read_yaml(config_dir / "knowledge.yaml")),
+        secrets=secrets,
+    )

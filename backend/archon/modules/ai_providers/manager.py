@@ -1,118 +1,108 @@
-"""ProviderManager: picks a provider per task type, falls back in order, gates the cloud.
-
-The rest of ARCHON asks for a capability (chat, planning, coding...) and gets a normalized
-LLMResult back. It never names Ollama or Claude.
-"""
-
-from __future__ import annotations
+"""Routes a task type to the first usable provider, falling back on outages."""
 
 import logging
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from itertools import chain
 from typing import Any
 
 from archon.core.contracts.errors import ProviderTimeout, ProviderUnavailable
 from archon.core.contracts.llm import HealthStatus, LLMProvider, LLMResult, Message
+from archon.modules.ai_providers.circuit import CircuitBreaker
+from archon.modules.ai_providers.config import ProvidersConfig, RoutingConfig
+from archon.modules.ai_providers.privacy import redact_for_cloud
 
-log = logging.getLogger("archon.providers")
-
-FALLBACK_ERRORS = (ProviderUnavailable, ProviderTimeout)
+log = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class RouteStep:
-    """One entry in a task route: which provider, and which concrete model."""
-
+@dataclass
+class TokenStream:
     provider: str
     model: str
+    tokens: Iterator[str]
 
 
 class ProviderManager:
     def __init__(
         self,
-        providers: Mapping[str, LLMProvider],
-        routes: Mapping[str, Sequence[RouteStep]],
+        providers: dict[str, LLMProvider],
+        routes: RoutingConfig,
+        settings: ProvidersConfig,
         *,
-        cloud_enabled: Callable[[], bool] | bool = False,
+        has_api_key: Callable[[str], bool] = lambda _name: False,
     ) -> None:
-        self._providers = dict(providers)
-        self._routes = {task: list(steps) for task, steps in routes.items()}
-        self._cloud_enabled = cloud_enabled
-        for task, steps in self._routes.items():
-            for step in steps:
-                if step.provider not in self._providers:
-                    raise ValueError(f"route '{task}' uses unregistered provider '{step.provider}'")
+        self._providers = providers
+        self._routes = routes
+        self._settings = settings
+        self._has_api_key = has_api_key
+        self._circuit = CircuitBreaker()
 
-    @property
-    def cloud_enabled(self) -> bool:
-        flag = self._cloud_enabled
-        return flag() if callable(flag) else flag
+    def blocked_reason(self, name: str) -> str | None:
+        """Why `name` must not be called, or None if it may be."""
+        entry = self._settings.providers.get(name)
+        if entry is None or name not in self._providers:
+            return "not configured"
+        if not entry.enabled:
+            return "disabled"
+        if entry.kind == "cloud":
+            if not self._settings.cloud_enabled:
+                return "cloud is disabled"
+            if not self._has_api_key(name):
+                return "no API key"
+        return None
 
-    @property
-    def providers(self) -> dict[str, LLMProvider]:
-        return dict(self._providers)
-
-    def routes(self) -> dict[str, list[RouteStep]]:
-        return {task: list(steps) for task, steps in self._routes.items()}
-
-    def candidates(self, task_type: str) -> list[RouteStep]:
-        """Route entries for a task, minus cloud providers while cloud is disabled."""
-        if task_type not in self._routes:
-            raise KeyError(f"no route configured for task type '{task_type}'")
-        allowed = []
-        for step in self._routes[task_type]:
-            if self._providers[step.provider].kind == "cloud" and not self.cloud_enabled:
-                log.info("skipping cloud provider %s: cloud disabled", step.provider)
+    def _candidates(
+        self, task_type: str, messages: list[Message]
+    ) -> Iterator[tuple[LLMProvider, str, list[Message]]]:
+        for name, role in self._routes.get(task_type, []):
+            if self.blocked_reason(name) or not self._circuit.allows(name):
                 continue
-            allowed.append(step)
-        return allowed
+            is_cloud = self._settings.providers[name].kind == "cloud"
+            outgoing = redact_for_cloud(messages) if is_cloud else messages
+            yield self._providers[name], self._settings.models[name][role], outgoing
 
-    def chat(self, task_type: str, messages: list[Message], **kwargs: Any) -> LLMResult:
-        """Try each allowed route entry in order; fall back on Unavailable / Timeout."""
-        # TODO(phase-2): privacy redactor. Before any cloud call, strip Restricted knowledge and
-        # personal Memory from `messages` per user settings, and log what was sent.
-        # TODO(phase-2): retries with backoff for ProviderTimeout and RateLimited.
-        errors: list[str] = []
-        for step in self.candidates(task_type):
-            provider = self._providers[step.provider]
-            # TODO(phase-2): circuit breaker per provider (open after 3 failures,
-            # half-open after 60 s); skip providers whose circuit is open.
+    def chat(self, task_type: str, messages: list[Message], **kw: Any) -> LLMResult:
+        last_error: Exception | None = None
+        for provider, model, outgoing in self._candidates(task_type, messages):
             try:
-                return provider.chat(messages, model=step.model, **kwargs)
-            except FALLBACK_ERRORS as exc:
-                log.warning("provider %s failed for %s: %s", step.provider, task_type, exc)
-                errors.append(f"{step.provider}: {exc}")
-        detail = "; ".join(errors) or "no provider allowed for this task"
-        raise ProviderUnavailable(f"all providers failed for '{task_type}' ({detail})")
-
-    def stream(self, task_type: str, messages: list[Message], **kwargs: Any) -> Iterator[str]:
-        """Stream from the first provider that can start. Falls back only before the first token."""
-        errors: list[str] = []
-        for step in self.candidates(task_type):
-            provider = self._providers[step.provider]
-            try:
-                iterator = provider.stream(messages, model=step.model, **kwargs)
-                first = next(iterator, None)
-            except FALLBACK_ERRORS as exc:
-                errors.append(f"{step.provider}: {exc}")
+                result = provider.chat(outgoing, model=model, **kw)
+            except (ProviderUnavailable, ProviderTimeout) as exc:
+                log.warning("provider %s failed for %s: %s", provider.name, task_type, exc)
+                self._circuit.record_failure(provider.name)
+                last_error = exc
                 continue
-            if first is not None:
-                yield first
-            yield from iterator
-            return
-        detail = "; ".join(errors) or "no provider allowed for this task"
-        raise ProviderUnavailable(f"all providers failed for '{task_type}' ({detail})")
+            self._circuit.record_success(provider.name)
+            return result
+        raise ProviderUnavailable(f"no provider available for task '{task_type}'") from last_error
+
+    def stream(self, task_type: str, messages: list[Message]) -> TokenStream:
+        """Like chat, but fallback is only possible until the first token arrives."""
+        last_error: Exception | None = None
+        for provider, model, outgoing in self._candidates(task_type, messages):
+            tokens = provider.stream(outgoing, model=model)
+            try:
+                first = next(tokens, "")
+            except (ProviderUnavailable, ProviderTimeout) as exc:
+                log.warning("provider %s failed for %s: %s", provider.name, task_type, exc)
+                self._circuit.record_failure(provider.name)
+                last_error = exc
+                continue
+            self._circuit.record_success(provider.name)
+            return TokenStream(provider.name, model, chain([first], tokens))
+        raise ProviderUnavailable(f"no provider available for task '{task_type}'") from last_error
 
     def health(self) -> list[HealthStatus]:
-        statuses = []
-        for name, provider in self._providers.items():
-            try:
-                statuses.append(provider.health())
-            except Exception as exc:  # health must never crash the status page
-                statuses.append(HealthStatus(provider=name, available=False, detail=str(exc)))
-        return statuses
+        return [self.check(name) for name in self._settings.providers]
 
     def check(self, name: str) -> HealthStatus:
-        if name not in self._providers:
-            raise KeyError(name)
-        return self._providers[name].health()
+        """Health of one provider. Blocked providers are never contacted."""
+        reason = self.blocked_reason(name)
+        if reason:
+            return HealthStatus(provider=name, available=False, detail=reason)
+        try:
+            return self._providers[name].health()
+        except NotImplementedError:
+            return HealthStatus(provider=name, available=False, detail="not implemented yet")
+        except Exception as exc:
+            log.warning("health check for %s failed: %s", name, type(exc).__name__)
+            return HealthStatus(provider=name, available=False, detail=type(exc).__name__)

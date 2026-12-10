@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import PlaceholderPage from '../components/PlaceholderPage.vue'
+import { t } from '../i18n'
 </script>
 
 <template>
-  <PlaceholderPage
-    title="Knowledge Base"
-    phase="Phase 3"
-    description="Library, review queue, version history and trust levels for everything ARCHON knows."
-  />
+  <section class="mx-auto max-w-3xl space-y-2">
+    <h2 class="text-lg font-semibold">{{ t('nav.knowledge') }}</h2>
+    <p class="text-slate-500">{{ t('placeholder.knowledge') }}</p>
+  </section>
 </template>

@@ -1,7 +1,6 @@
-"""ORM models. Phase 1 has only the declarative Base; tables come with their phases."""
+"""ORM models."""
 
-from sqlalchemy.orm import DeclarativeBase
+from archon.adapters.db.models.base import Base
+from archon.adapters.db.models.conversation import ChatMessageRow, ConversationRow
 
-
-class Base(DeclarativeBase):
-    pass
+__all__ = ["Base", "ChatMessageRow", "ConversationRow"]

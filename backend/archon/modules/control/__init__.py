@@ -1,1 +1,1 @@
-"""Control layer: rule engine, permission engine and audit log. Decides; never executes."""
+"""Control gate: every action proposal must pass here before execution."""

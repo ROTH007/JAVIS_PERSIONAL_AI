@@ -1,41 +1,34 @@
-"""Shapes for the control and execution path: propose -> check -> execute -> verify."""
+"""Models for the propose -> control -> execute -> verify flow."""
 
-from __future__ import annotations
-
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, Field
 
-RiskTier = Literal[0, 1, 2, 3, 4]
-
 
 class Tool(BaseModel):
-    """A registered tool. Only registered tools can ever run."""
+    """Description of an action ARCHON knows how to perform."""
 
     name: str
     description: str
-    risk_tier: RiskTier
+    risk_tier: int = Field(ge=0, le=4)
     params_schema: dict[str, Any] = Field(default_factory=dict)
-    verifier: str | None = None  # name of the verifier that checks this tool's results
 
 
 class ActionProposal(BaseModel):
-    task_id: str
+    """Something that might be done. It has no effect until control approves it."""
+
     tool: str
     params: dict[str, Any] = Field(default_factory=dict)
-    risk_tier: RiskTier | None = None
     reason: str | None = None
 
 
 class ExecutionResult(BaseModel):
-    action_id: str
-    exit_code: int | None = None
-    stdout: str = ""
-    stderr: str = ""
-    duration_ms: int = 0
+    tool: str
+    success: bool
+    output: str = ""
+    error: str | None = None
 
 
 class VerificationResult(BaseModel):
-    execution_id: str
-    verdict: Literal["verified", "failed", "unverifiable"]
-    evidence: dict[str, Any] = Field(default_factory=dict)
+    verified: bool
+    detail: str = ""

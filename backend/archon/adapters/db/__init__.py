@@ -1,1 +1,1 @@
-"""PostgreSQL + pgvector adapters (SQLAlchemy 2)."""
+"""PostgreSQL adapter."""

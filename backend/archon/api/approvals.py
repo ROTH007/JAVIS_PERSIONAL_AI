@@ -1,15 +1,17 @@
-"""Approvals endpoints. Stubs returning 501 until Phase 4."""
+"""Approvals routes. Not implemented yet."""
 
-from __future__ import annotations
+from typing import NoReturn
 
-from archon.api._stubs import stub_blueprint
+from flask import Blueprint, abort
 
-bp = stub_blueprint(
-    "approvals",
-    "/approvals",
-    "Phase 4",
-    [
-        ("GET", "/pending"),
-        ("POST", "/<action_id>"),
-    ],
-)
+bp = Blueprint("approvals", __name__, url_prefix="/approvals")
+
+
+@bp.get("")
+def pending() -> NoReturn:
+    abort(501)
+
+
+@bp.post("/<approval_id>/<any(approve, reject):decision>")
+def decide(approval_id: str, decision: str) -> NoReturn:
+    abort(501)

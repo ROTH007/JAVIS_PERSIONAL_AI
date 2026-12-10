@@ -1,44 +1,38 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+
+import ProviderStatusBadge from '../components/ProviderStatusBadge.vue'
 import { t } from '../i18n'
 import { useProvidersStore } from '../stores/providers'
 
 const store = useProvidersStore()
-onMounted(() => store.refresh())
+onMounted(store.load)
 </script>
 
 <template>
-  <section class="p-8">
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold text-slate-100">{{ t('status.providers') }}</h1>
-      <button class="rounded-md border border-accent px-3 py-1 text-sm text-accent" @click="store.refresh()">
+  <section class="mx-auto max-w-3xl space-y-4">
+    <header class="flex items-center justify-between">
+      <h2 class="text-lg font-semibold">{{ t('status.title') }}</h2>
+      <button class="text-sm text-accent hover:underline" @click="store.load">
         {{ t('status.refresh') }}
       </button>
-    </div>
-    <p v-if="store.error" class="mt-4 text-red-400">{{ store.error }}</p>
-    <div v-if="store.data" class="mt-6 grid gap-4 md:grid-cols-2">
-      <article
-        v-for="p in store.data.providers"
-        :key="p.name"
-        class="rounded-lg border border-navy-700 bg-navy-900 p-5"
-      >
-        <div class="flex items-center justify-between">
-          <h2 class="text-lg font-medium text-slate-100">{{ p.name }}</h2>
-          <span class="rounded px-2 py-0.5 text-xs" :class="p.health?.available ? 'bg-accent-dim text-white' : 'bg-navy-700 text-slate-300'">
-            {{ p.health?.available ? 'available' : 'unavailable' }}
-          </span>
-        </div>
-        <p class="mt-1 text-xs uppercase tracking-wide text-slate-500">{{ p.kind }}</p>
-        <p class="mt-3 text-sm text-slate-400">{{ p.health?.detail }}</p>
-        <ul class="mt-3 space-y-1 text-sm">
-          <li v-for="(model, role) in p.models" :key="role">
-            <span class="text-slate-500">{{ role }}:</span> <code class="text-slate-300">{{ model }}</code>
-          </li>
-        </ul>
-      </article>
-    </div>
-    <p v-if="store.data" class="mt-6 text-sm text-slate-400">
-      Cloud: <span :class="store.data.cloud_enabled ? 'text-accent' : 'text-slate-300'">{{ store.data.cloud_enabled ? 'enabled' : 'disabled' }}</span>
+    </header>
+    <p class="text-sm text-slate-500">
+      {{ store.cloudEnabled ? t('status.cloudOn') : t('status.cloudOff') }}
     </p>
+    <p v-if="store.error" role="alert" class="text-sm text-red-400">{{ store.error }}</p>
+    <ul class="space-y-2">
+      <li
+        v-for="provider in store.providers"
+        :key="provider.name"
+        class="flex items-center justify-between rounded-lg border border-surface-line bg-surface-raised p-3"
+      >
+        <span>
+          <span class="font-medium">{{ provider.name }}</span>
+          <span class="ml-2 text-xs text-slate-500">{{ provider.kind }}</span>
+        </span>
+        <ProviderStatusBadge :health="provider.health" />
+      </li>
+    </ul>
   </section>
 </template>

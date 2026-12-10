@@ -1,15 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import ChatView from '../views/ChatView.vue'
 
-export const routes = [
-  { path: '/', name: 'chat', component: ChatView },
-  { path: '/knowledge', name: 'knowledge', component: () => import('../views/KnowledgeView.vue') },
-  { path: '/approvals', name: 'approvals', component: () => import('../views/ApprovalsView.vue') },
-  { path: '/status', name: 'status', component: () => import('../views/StatusView.vue') },
-  { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue') },
-]
+import ApprovalsView from '../views/ApprovalsView.vue'
+import ChatView from '../views/ChatView.vue'
+import KnowledgeView from '../views/KnowledgeView.vue'
+import SettingsView from '../views/SettingsView.vue'
+import StatusView from '../views/StatusView.vue'
 
 export default createRouter({
   history: createWebHistory(),
-  routes,
+  routes: [
+    { path: '/', name: 'chat', component: ChatView },
+    { path: '/knowledge', name: 'knowledge', component: KnowledgeView },
+    { path: '/approvals', name: 'approvals', component: ApprovalsView },
+    { path: '/status', name: 'status', component: StatusView },
+    { path: '/settings', name: 'settings', component: SettingsView },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
 })

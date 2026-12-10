@@ -1,41 +1,36 @@
 <script setup lang="ts">
-import { t } from '../i18n'
-import ProviderStatusBadge from './ProviderStatusBadge.vue'
+import { RouterLink, RouterView } from 'vue-router'
 
-const nav = [
-  { to: '/', label: t('nav.chat'), icon: '◉' },
-  { to: '/knowledge', label: t('nav.knowledge'), icon: '◇' },
-  { to: '/approvals', label: t('nav.approvals'), icon: '✓' },
-  { to: '/status', label: t('nav.status'), icon: '≡' },
-  { to: '/settings', label: t('nav.settings'), icon: '⚙' },
+import { t, type MessageKey } from '../i18n'
+
+const nav: { to: string; label: MessageKey }[] = [
+  { to: '/', label: 'nav.chat' },
+  { to: '/knowledge', label: 'nav.knowledge' },
+  { to: '/approvals', label: 'nav.approvals' },
+  { to: '/status', label: 'nav.status' },
+  { to: '/settings', label: 'nav.settings' },
 ]
 </script>
 
 <template>
   <div class="flex h-full">
-    <aside class="flex w-56 shrink-0 flex-col border-r border-navy-700 bg-navy-900">
-      <div class="px-5 py-6">
-        <div class="text-xl font-semibold tracking-[0.3em] text-accent">{{ t('app.name') }}</div>
-        <div class="mt-1 text-xs text-slate-400">{{ t('app.tagline') }}</div>
-      </div>
-      <nav class="flex-1 space-y-1 px-3">
+    <aside class="flex w-52 shrink-0 flex-col border-r border-surface-line bg-surface-raised p-4">
+      <h1 class="text-xl font-semibold tracking-[0.3em] text-accent">{{ t('app.name') }}</h1>
+      <p class="mb-6 text-xs text-slate-500">{{ t('app.tagline') }}</p>
+      <nav class="flex flex-col gap-1">
         <RouterLink
           v-for="item in nav"
           :key="item.to"
           :to="item.to"
-          class="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-slate-300 hover:bg-navy-800"
-          active-class="bg-navy-800 text-accent"
+          class="rounded px-3 py-2 text-sm text-slate-400 hover:bg-surface hover:text-slate-100"
+          exact-active-class="bg-surface !text-accent"
         >
-          <span class="w-4 text-center">{{ item.icon }}</span>
-          {{ item.label }}
+          {{ t(item.label) }}
         </RouterLink>
       </nav>
-      <div class="border-t border-navy-700 p-4">
-        <ProviderStatusBadge />
-      </div>
     </aside>
-    <main class="flex min-w-0 flex-1 flex-col">
-      <slot />
+    <main class="min-w-0 flex-1 overflow-y-auto p-6">
+      <RouterView />
     </main>
   </div>
 </template>

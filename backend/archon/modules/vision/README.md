@@ -1,3 +1,3 @@
-# Vision
+# Vision (OpenCV / MediaPipe)
 
-Phase 5. Nothing is implemented here yet. See the architecture plan for the intended design.
+Phase 5. Not started; no dependencies added yet.
