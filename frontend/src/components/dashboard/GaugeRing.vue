@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { t } from '../../i18n'
 
 const props = defineProps<{ label: string; value: number | null; note?: string }>()
+defineEmits<{ open: [] }>()
 
 const CIRCUMFERENCE = 2 * Math.PI * 34
 const colour = computed(() => {
@@ -14,10 +15,16 @@ const colour = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col items-center" :data-gauge="label">
+  <button
+    type="button"
+    class="group flex flex-col items-center rounded-lg p-1 transition hover:bg-sky-400/5 focus-visible:outline focus-visible:outline-accent"
+    :data-gauge="label"
+    :title="t('hud.open', { name: label })"
+    @click="$emit('open')"
+  >
     <svg
       viewBox="0 0 80 80"
-      class="size-20"
+      class="size-20 transition group-hover:drop-shadow-[0_0_8px_rgb(56_189_248_/_0.7)]"
       role="meter"
       :aria-label="label"
       :aria-valuenow="value ?? undefined"
@@ -43,5 +50,5 @@ const colour = computed(() => {
     </svg>
     <span class="text-xs font-medium text-slate-300">{{ label }}</span>
     <span v-if="note" class="text-[10px] text-slate-500">{{ note }}</span>
-  </div>
+  </button>
 </template>

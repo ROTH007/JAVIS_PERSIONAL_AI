@@ -12,5 +12,7 @@ export default defineConfig({
       '/api': { target: 'http://127.0.0.1:5000', changeOrigin: true },
     },
   },
-  test: { environment: 'jsdom' },
+  // Three.js (the HUD) is ~530 kB and loads on demand, after the first paint.
+  build: { chunkSizeWarningLimit: 600 },
+  test: { environment: 'jsdom', setupFiles: ['tests/setup.ts'] },
 })

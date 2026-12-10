@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 
 import CoreHero from '../components/dashboard/CoreHero.vue'
 import GaugeRing from '../components/dashboard/GaugeRing.vue'
+import StatDetail, { type StatKind } from '../components/hud/StatDetail.vue'
 import UsageGraph from '../components/dashboard/UsageGraph.vue'
 import NavIcon from '../components/NavIcon.vue'
 import { t, type MessageKey } from '../i18n'
@@ -21,6 +22,7 @@ const providers = useProvidersStore()
 const data = useDashboardStore()
 const chat = useChatStore()
 const command = ref('')
+const openStat = ref<StatKind | null>(null)
 
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
@@ -119,13 +121,14 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
       <section class="panel space-y-3 p-4 xl:col-span-3" aria-labelledby="overview-title">
         <h2 id="overview-title" class="panel-title">{{ t('dashboard.overview') }}</h2>
         <div class="grid grid-cols-2 gap-3">
-          <GaugeRing label="CPU" :value="readings?.cpu_percent ?? null" />
-          <GaugeRing label="RAM" :value="readings?.memory_percent ?? null" />
+          <GaugeRing label="CPU" :value="readings?.cpu_percent ?? null" @open="openStat = 'cpu'" />
+          <GaugeRing label="RAM" :value="readings?.memory_percent ?? null" @open="openStat = 'ram'" />
           <GaugeRing
             :label="fullestDisk ? `${t('dashboard.disk')} ${fullestDisk.mount}` : t('dashboard.disk')"
             :value="fullestDisk?.percent_used ?? null"
+            @open="openStat = 'disk'"
           />
-          <GaugeRing label="GPU" :value="null" :note="t('dashboard.noGpu')" />
+          <GaugeRing label="GPU" :value="null" :note="t('dashboard.noGpu')" @open="openStat = 'gpu'" />
         </div>
         <UsageGraph :samples="health.samples" />
         <p v-if="health.error" role="alert" class="text-xs text-red-400">{{ health.error }}</p>
@@ -139,7 +142,11 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
       </section>
 
       <div class="xl:col-span-6">
-        <CoreHero :state="coreState" :model="activeProvider?.models.main ?? null" />
+        <CoreHero
+          :state="coreState"
+          :model="activeProvider?.models.main ?? null"
+          :load="readings?.cpu_percent ?? null"
+        />
       </div>
 
       <section class="panel space-y-3 p-4 xl:col-span-3" aria-labelledby="providers-title">
@@ -256,5 +263,13 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
         <NavIcon name="send" />
       </button>
     </form>
+
+    <StatDetail
+      v-if="openStat"
+      :stat="openStat"
+      :report="health.report"
+      :samples="health.samples"
+      @close="openStat = null"
+    />
   </div>
 </template>

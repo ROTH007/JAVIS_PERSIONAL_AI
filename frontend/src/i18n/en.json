@@ -76,5 +76,19 @@
   "placeholder.soon": "Arrives in {phase}.",
   "placeholder.knowledge": "The knowledge base is not built yet.",
   "chat.sources": "Used knowledge:",
-  "placeholder.approvals": "Actions waiting for your approval will appear here. Not built yet."
+  "placeholder.approvals": "Actions waiting for your approval will appear here. Not built yet.",
+  "hud.open": "Open {name} details",
+  "hud.close": "Close",
+  "hud.recent": "Recent readings",
+  "hud.title.cpu": "CPU",
+  "hud.title.ram": "Memory",
+  "hud.title.disk": "Disks",
+  "hud.title.gpu": "GPU",
+  "hud.about.cpu": "How busy the processor is right now, and which programs use it most.",
+  "hud.about.ram": "How much memory is in use, and which programs hold the most.",
+  "hud.about.disk": "How full each drive is. The outer band is the fullest drive; the thin amber arcs inside are the next three.",
+  "hud.about.gpu": "Graphics card usage.",
+  "hud.topCpu": "Top programs by CPU",
+  "hud.topRam": "Top programs by memory",
+  "hud.noReading": "No reading yet. ARCHON checks again every 15 seconds."
 }

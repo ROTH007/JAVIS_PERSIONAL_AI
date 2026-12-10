@@ -16,8 +16,8 @@ const health = {
       { mount: 'D:', percent_used: 50 },
       { mount: 'C:', percent_used: 94 },
     ],
-    top_cpu: [],
-    top_memory: [],
+    top_cpu: [{ name: 'chrome.exe', cpu_percent: 7.5, memory_mb: 900 }],
+    top_memory: [{ name: 'ollama.exe', cpu_percent: 1, memory_mb: 3200 }],
     unavailable: [],
   },
 }
@@ -124,5 +124,39 @@ describe('Dashboard', () => {
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/chat')
     expect(fetch.mock.calls.map((c) => c[0])).toContain('/api/v1/chat')
+  })
+
+  it('names the core after the assistant', async () => {
+    backend()
+    const { wrapper } = await render()
+    expect(wrapper.get('[data-testid=callsign]').text()).toBe('A.R.C.H.O.N.')
+  })
+
+  it('opens a HUD pop-up for the clicked stat and closes it with Escape', async () => {
+    backend()
+    const { wrapper } = await render()
+    await wrapper.get('[data-gauge=CPU]').trigger('click')
+    await flushPromises()
+    const cpu = wrapper.get('[data-stat-detail=cpu]')
+    expect(cpu.attributes('role')).toBe('dialog')
+    expect(cpu.get('[data-testid=detail-value]').text()).toBe('12%')
+    expect(cpu.get('[data-testid=detail-processes]').text()).toContain('chrome.exe')
+    expect(cpu.find('[data-testid=hud-fallback]').exists()).toBe(true) // no WebGL in tests
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.find('[data-stat-detail]').exists()).toBe(false)
+
+    await wrapper.get('[data-gauge=RAM]').trigger('click')
+    expect(wrapper.get('[data-testid=detail-processes]').text()).toContain('3.1 GB')
+    await wrapper.get('[data-testid=close-detail]').trigger('click')
+
+    await wrapper.get('[data-gauge="Disk C:"]').trigger('click')
+    const disk = wrapper.get('[data-stat-detail=disk]')
+    expect(disk.get('[data-testid=detail-value]').text()).toBe('94%')
+    expect(disk.get('[data-testid=detail-disks]').text()).toMatch(/C:.*94%.*D:.*50%/s)
+    await wrapper.get('[data-testid=close-detail]').trigger('click')
+
+    await wrapper.get('[data-gauge=GPU]').trigger('click')
+    expect(wrapper.get('[data-stat-detail=gpu]').text()).toContain('N/A')
   })
 })
