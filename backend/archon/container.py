@@ -8,18 +8,21 @@ from archon.adapters.db.models.knowledge import EMBEDDING_DIMENSIONS
 from archon.adapters.db.session import is_reachable, make_engine, make_session_factory
 from archon.adapters.embeddings import build_embedder
 from archon.adapters.llm import build_llm_provider
+from archon.adapters.os.psutil_probe import PsutilSystemProbe
 from archon.api.deps import Services
 from archon.core.contracts.conversations import ConversationRepository
 from archon.core.contracts.knowledge import KnowledgeRepository
+from archon.core.contracts.system import SystemProbe
 from archon.core.events import EventBus
 from archon.core.pipeline import ArchonPipeline
 from archon.modules.ai_providers.manager import ProviderManager
 from archon.modules.ai_providers.secrets import SecretStore
 from archon.modules.knowledge import KnowledgeService
+from archon.modules.system_monitor import SystemMonitor
 from archon.settings import Settings
 
 
-def build_services(settings: Settings) -> Services:
+def build_services(settings: Settings, probe: SystemProbe | None = None) -> Services:
     config = settings.providers
     secrets = SecretStore({k: v.get_secret_value() for k, v in settings.secrets.items()})
 
@@ -68,13 +71,16 @@ def build_services(settings: Settings) -> Services:
         knowledge_repo = PostgresKnowledgeRepository(sessions)
     knowledge = KnowledgeService(knowledge_repo, embedder, settings.knowledge)
 
+    monitor = SystemMonitor(probe or PsutilSystemProbe())
+
     return Services(
         settings=settings,
         providers=manager,
-        pipeline=ArchonPipeline(manager, EventBus(), conversations, knowledge),
+        pipeline=ArchonPipeline(manager, EventBus(), conversations, knowledge, monitor),
         embedder=embedder,
         conversations=conversations,
         knowledge=knowledge,
+        monitor=monitor,
         secrets=secrets,
         database_reachable=lambda: is_reachable(engine),
     )

@@ -39,6 +39,12 @@ flowchart TD
 the conversation, `plan` asks the routed provider for a reply (streaming it when the client asks)
 and `memory` saves the turn. The transcript is separate from the long-term Memory module.
 
+## Laptop health check
+
+`adapters/os` reads the machine (the only place that does), `modules/system_monitor` turns
+readings into findings, and `modules/intent` spots chat requests that need it. The pipeline
+adds the findings to the model's instructions; such turns never go to a cloud provider.
+
 ## Provider routing
 
 `config/providers.yaml` maps each task type to an ordered list of `[provider, model_role]`.

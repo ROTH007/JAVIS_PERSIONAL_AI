@@ -11,6 +11,7 @@ dependencies = [
     "httpx>=0.29.0",
     "ollama>=0.6.5",
     "pgvector>=0.5.1",
+    "psutil>=7.2.2",
     "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
@@ -85,7 +86,7 @@ forbidden_modules = ["archon.settings"]
 name = "Vendor SDKs and database drivers stay in adapters"
 type = "forbidden"
 source_modules = ["archon.api", "archon.core", "archon.modules"]
-forbidden_modules = ["ollama", "anthropic", "sqlalchemy", "psycopg", "subprocess"]
+forbidden_modules = ["ollama", "anthropic", "psutil", "ctypes", "sqlalchemy", "psycopg", "subprocess"]
 
 [[tool.importlinter.contracts]]
 name = "Modules are independent of each other"
@@ -113,5 +114,6 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "types-psutil>=7.2.2.20261206",
     "types-pyyaml>=6.0.12.20261206",
 ]

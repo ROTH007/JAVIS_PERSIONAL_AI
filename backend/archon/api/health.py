@@ -13,6 +13,12 @@ def health() -> Response:
     return jsonify(status="ok")
 
 
+@bp.get("/system/health")
+def system_health() -> Response:
+    """Read-only laptop health check. Suggestions are text; nothing is carried out."""
+    return jsonify(services().monitor.check().model_dump(mode="json"))
+
+
 @bp.get("/system/status")
 def system_status() -> Response:
     svc = services()

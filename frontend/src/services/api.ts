@@ -21,6 +21,33 @@ export interface ProviderList {
   providers: Provider[]
 }
 
+export type Severity = 'ok' | 'warning' | 'problem'
+
+export interface Finding {
+  id: string
+  severity: Severity
+  title: string
+  detail: string
+  suggestion: string | null
+}
+
+export interface ProcessReading {
+  name: string
+  cpu_percent: number
+  memory_mb: number
+}
+
+export interface HealthReport {
+  checked_at: string
+  overall: Severity
+  findings: Finding[]
+  readings: {
+    top_cpu: ProcessReading[]
+    top_memory: ProcessReading[]
+    unavailable: string[]
+  }
+}
+
 export interface ChatTask {
   task_id: string
   conversation_id: string
@@ -188,6 +215,7 @@ export const api = {
   deleteConversation: (id: string) =>
     request<void>('DELETE', `/conversations/${encodeURIComponent(id)}`),
   providers: () => request<ProviderList>('GET', '/providers'),
+  systemHealth: () => request<HealthReport>('GET', '/system/health'),
   settings: () => request<AppSettings>('GET', '/settings'),
   setSecret: (id: string, value: string) =>
     request<void>('PUT', `/settings/secrets/${encodeURIComponent(id)}`, { value }),

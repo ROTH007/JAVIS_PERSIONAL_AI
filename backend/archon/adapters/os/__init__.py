@@ -1,1 +1,1 @@
-"""Reserved for the subprocess runner and psutil (later)."""
+"""Operating system access. Everything here is read-only."""

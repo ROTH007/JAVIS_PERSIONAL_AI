@@ -1,9 +1,10 @@
 """The request pipeline: intent -> context -> plan -> control -> execute -> verify -> memory.
 
-The stages are stubs. The one invariant already in place: model output is only ever a
-*proposal*. Nothing here executes anything.
+Several stages are still stubs. The invariant: model output is only ever a *proposal*.
+Nothing here executes anything; the laptop health check only reads.
 """
 
+import logging
 import uuid
 from collections import OrderedDict
 from collections.abc import Iterator
@@ -14,11 +15,16 @@ from archon.core.contracts.conversations import ConversationRepository
 from archon.core.contracts.errors import ConversationNotFound, ProviderError
 from archon.core.contracts.knowledge import KnowledgeHit
 from archon.core.contracts.llm import LLMResult, Message, Usage
+from archon.core.contracts.system import HealthReport
 from archon.core.contracts.tools import ActionProposal
 from archon.core.events import EventBus
 from archon.modules.ai_providers.manager import ProviderManager
 from archon.modules.conversation.history import recent_history
+from archon.modules.intent.service import Intent, IntentService
 from archon.modules.knowledge import KnowledgeService
+from archon.modules.system_monitor import SystemMonitor, describe_for_model
+
+log = logging.getLogger(__name__)
 
 STAGES = ("intent", "context", "plan", "control", "execute", "verify", "memory")
 MAX_REMEMBERED_TASKS = 100
@@ -38,6 +44,8 @@ class PipelineContext:
     result: LLMResult | None = None
     proposals: list[ActionProposal] = field(default_factory=list)
     sources: list[KnowledgeHit] = field(default_factory=list)
+    intent: Intent = "chat"
+    health: HealthReport | None = None
     stages_run: list[str] = field(default_factory=list)
     started: bool = False
 
@@ -49,7 +57,10 @@ class ArchonPipeline:
         events: EventBus,
         conversations: ConversationRepository,
         knowledge: KnowledgeService | None = None,
+        monitor: SystemMonitor | None = None,
     ) -> None:
+        self._monitor = monitor
+        self._intents = IntentService()
         self._providers = providers
         self._knowledge = knowledge
         self._conversations = conversations
@@ -101,7 +112,9 @@ class ArchonPipeline:
         """
         for stage in STAGES:
             if stage == "plan":
-                reply = self._providers.stream("chat", ctx.messages)
+                reply = self._providers.stream(
+                    "chat", ctx.messages, local_only=ctx.intent == "health_check"
+                )
                 parts: list[str] = []
                 for token in reply.tokens:
                     parts.append(token)
@@ -126,13 +139,28 @@ class ArchonPipeline:
             return self._tasks.get(task_id)
 
     def _intent(self, ctx: PipelineContext) -> None:
-        """TODO: classify the request (modules/intent)."""
+        """Does this request need the laptop health check?"""
+        ctx.intent = self._intents.classify(ctx.messages[-1].content)
 
     def _context(self, ctx: PipelineContext) -> None:
         """Add recent turns, then trusted knowledge. TODO: long-term memory (modules/memory)."""
         history = recent_history(self._conversations.messages(ctx.conversation_id))
         ctx.messages[1:1] = history
         self._add_knowledge(ctx)
+        self._add_health(ctx)
+
+    def _add_health(self, ctx: PipelineContext) -> None:
+        """Run the read-only check and give the model the results with its instructions."""
+        if ctx.intent != "health_check" or self._monitor is None:
+            return
+        try:
+            ctx.health = self._monitor.check()
+            note = describe_for_model(ctx.health)
+        except Exception:
+            log.exception("health check failed")
+            note = "The laptop health check failed. Say so, and do not guess any readings."
+        system = ctx.messages[0]
+        ctx.messages[0] = Message(role="system", content=f"{system.content}\n\n{note}")
 
     def _add_knowledge(self, ctx: PipelineContext) -> None:
         """Trusted and User-provided knowledge only, never Restricted, each labelled."""
@@ -150,7 +178,9 @@ class ArchonPipeline:
 
     def _plan(self, ctx: PipelineContext) -> None:
         """Ask the model for a reply. Tool proposals are recorded, never acted on."""
-        ctx.result = self._providers.chat("chat", ctx.messages)
+        # Health data describes this machine, so it never goes to a cloud provider.
+        local_only = ctx.intent == "health_check"
+        ctx.result = self._providers.chat("chat", ctx.messages, local_only=local_only)
         ctx.proposals = [ActionProposal(**p.model_dump()) for p in ctx.result.tool_proposals]
 
     def _control(self, ctx: PipelineContext) -> None:

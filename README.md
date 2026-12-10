@@ -83,6 +83,18 @@ a trust status and an access level, and every change is versioned and logged.
 - PostgreSQL tests: set `ARCHON_TEST_DATABASE_URL` to a migrated database and run
   `uv run pytest tests/integration` (they empty the knowledge tables).
 
+## Laptop health check
+
+The **Status** page and `GET /api/v1/system/health` report processor, memory, disks, battery,
+temperature, network, uptime and the top processes, with plain-language findings. In chat,
+requests such as "check my laptop" or "why is my PC slow?" run the same check and the model
+explains it. It is **read-only**: suggestions are text and nothing is executed.
+
+- Temperature comes from the Windows thermal zone counter, which may not be the processor itself.
+- Battery health is the battery driver's full-charge capacity divided by its design capacity.
+- Network status means an adapter has an address; internet access is not tested.
+- A check takes a few seconds, mostly spent reading processes.
+
 ## Everyday commands
 
 | Task | Windows | Make |

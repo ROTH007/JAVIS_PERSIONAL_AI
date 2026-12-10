@@ -52,18 +52,22 @@ class ProviderManager:
         return None
 
     def _candidates(
-        self, task_type: str, messages: list[Message]
+        self, task_type: str, messages: list[Message], local_only: bool = False
     ) -> Iterator[tuple[LLMProvider, str, list[Message]]]:
         for name, role in self._routes.get(task_type, []):
             if self.blocked_reason(name) or not self._circuit.allows(name):
                 continue
             is_cloud = self._settings.providers[name].kind == "cloud"
+            if is_cloud and local_only:
+                continue
             outgoing = redact_for_cloud(messages) if is_cloud else messages
             yield self._providers[name], self._settings.models[name][role], outgoing
 
-    def chat(self, task_type: str, messages: list[Message], **kw: Any) -> LLMResult:
+    def chat(
+        self, task_type: str, messages: list[Message], *, local_only: bool = False, **kw: Any
+    ) -> LLMResult:
         last_error: Exception | None = None
-        for provider, model, outgoing in self._candidates(task_type, messages):
+        for provider, model, outgoing in self._candidates(task_type, messages, local_only):
             try:
                 result = provider.chat(outgoing, model=model, **kw)
             except (ProviderUnavailable, ProviderTimeout) as exc:
@@ -75,10 +79,12 @@ class ProviderManager:
             return result
         raise ProviderUnavailable(f"no provider available for task '{task_type}'") from last_error
 
-    def stream(self, task_type: str, messages: list[Message]) -> TokenStream:
+    def stream(
+        self, task_type: str, messages: list[Message], *, local_only: bool = False
+    ) -> TokenStream:
         """Like chat, but fallback is only possible until the first token arrives."""
         last_error: Exception | None = None
-        for provider, model, outgoing in self._candidates(task_type, messages):
+        for provider, model, outgoing in self._candidates(task_type, messages, local_only):
             tokens = provider.stream(outgoing, model=model)
             try:
                 first = next(tokens, "")

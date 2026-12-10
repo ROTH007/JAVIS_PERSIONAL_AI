@@ -136,3 +136,10 @@ def test_stream_raises_when_the_route_is_exhausted() -> None:
     manager, _ = _manager(first=ProviderUnavailable("x"), second=ProviderTimeout("y"))
     with pytest.raises(ProviderUnavailable):
         manager.stream("chat", HI)
+
+
+def test_local_only_never_uses_the_cloud() -> None:
+    manager, fakes = _manager(cloud_enabled=True)
+    assert manager.chat("reasoning", HI, local_only=True).provider == "second"
+    assert manager.stream("reasoning", HI, local_only=True).provider == "second"
+    assert not fakes["remote"].calls
