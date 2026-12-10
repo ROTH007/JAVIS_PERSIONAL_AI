@@ -76,7 +76,9 @@ def build_services(settings: Settings, probe: SystemProbe | None = None) -> Serv
     return Services(
         settings=settings,
         providers=manager,
-        pipeline=ArchonPipeline(manager, EventBus(), conversations, knowledge, monitor),
+        pipeline=ArchonPipeline(
+            manager, EventBus(), conversations, knowledge, monitor, name=settings.app.name
+        ),
         embedder=embedder,
         conversations=conversations,
         knowledge=knowledge,

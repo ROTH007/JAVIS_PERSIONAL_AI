@@ -132,7 +132,7 @@ describe('Dashboard', () => {
   it('names the core after the assistant', async () => {
     backend()
     const { wrapper } = await render()
-    expect(wrapper.get('[data-testid=callsign]').text()).toBe('A.R.C.H.O.N.')
+    expect(wrapper.get('[data-testid=callsign]').text()).toBe('J.A.V.I.S.')
   })
 
   it('opens a HUD pop-up for the clicked stat and closes it with Escape', async () => {

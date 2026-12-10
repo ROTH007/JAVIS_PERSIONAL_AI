@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 import yaml
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from archon.modules.ai_providers.config import FAKE_PROVIDER, ProvidersConfig
@@ -52,6 +52,11 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class AppConfig(_Strict):
+    # Also read by frontend/vite.config.ts, which expects a plain `name: Word` line.
+    name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$")
+
+
 class Tier(_Strict):
     name: str
     description: str
@@ -72,6 +77,7 @@ class PermissionsConfig(_Strict):
 
 class Settings(BaseModel):
     env: EnvSettings
+    app: AppConfig
     providers: ProvidersConfig
     permissions: PermissionsConfig
     knowledge: KnowledgeConfig
@@ -101,6 +107,7 @@ def load_settings(env_file: Path | None = DEFAULT_ENV_FILE) -> Settings:
 
     return Settings(
         env=env,
+        app=AppConfig.model_validate(_read_yaml(config_dir / "app.yaml")),
         providers=providers,
         permissions=PermissionsConfig.model_validate(_read_yaml(config_dir / "permissions.yaml")),
         knowledge=KnowledgeConfig.model_validate(_read_yaml(config_dir / "knowledge.yaml")),

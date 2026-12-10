@@ -30,7 +30,7 @@ class FakeProvider:
         if self._replies:
             return self._replies[0]
         last = next((m.content for m in reversed(messages) if m.role == "user"), "")
-        return f"This is a scripted ARCHON reply. You said: {last}"
+        return f"This is a scripted reply. You said: {last}"
 
     def chat(
         self,

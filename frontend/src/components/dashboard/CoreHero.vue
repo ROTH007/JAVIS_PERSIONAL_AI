@@ -13,7 +13,7 @@ const props = defineProps<{
   active?: boolean
 }>()
 
-/** The assistant's name, spelled out HUD style: ARCHON -> A.R.C.H.O.N. */
+/** The assistant's name, spelled out HUD style: JAVIS -> J.A.V.I.S. */
 const callsign = computed(() => `${t('app.name').toUpperCase().split('').join('.')}.`)
 
 const COLORS = { online: '#38bdf8', limited: '#fbbf24', offline: '#f87171' } as const

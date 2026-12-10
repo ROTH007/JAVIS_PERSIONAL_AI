@@ -30,7 +30,7 @@ STAGES = ("intent", "context", "plan", "control", "execute", "verify", "memory")
 MAX_REMEMBERED_TASKS = 100
 MAX_TITLE_LENGTH = 60
 SYSTEM_PROMPT = (
-    "You are ARCHON, a local-first personal assistant. Answer concisely. "
+    "You are {name}, a local-first personal assistant. Answer concisely. "
     "You cannot yet run commands, open apps, read files or browse the web, "
     "so never claim to have done so."
 )
@@ -58,7 +58,9 @@ class ArchonPipeline:
         conversations: ConversationRepository,
         knowledge: KnowledgeService | None = None,
         monitor: SystemMonitor | None = None,
+        name: str = "Assistant",
     ) -> None:
+        self._system_prompt = SYSTEM_PROMPT.format(name=name)
         self._monitor = monitor
         self._intents = IntentService()
         self._providers = providers
@@ -85,7 +87,7 @@ class ArchonPipeline:
         elif not self._conversations.exists(conversation_id):
             raise ConversationNotFound(conversation_id)
         messages = [
-            Message(role="system", content=SYSTEM_PROMPT),
+            Message(role="system", content=self._system_prompt),
             Message(role="user", content=text),
         ]
         ctx = PipelineContext(
