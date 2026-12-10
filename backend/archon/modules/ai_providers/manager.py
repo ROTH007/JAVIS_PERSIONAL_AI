@@ -7,7 +7,13 @@ from itertools import chain
 from typing import Any
 
 from archon.core.contracts.errors import ProviderTimeout, ProviderUnavailable
-from archon.core.contracts.llm import HealthStatus, LLMProvider, LLMResult, Message
+from archon.core.contracts.llm import (
+    HealthStatus,
+    LLMProvider,
+    LLMResult,
+    Message,
+    ToolProposal,
+)
 from archon.modules.ai_providers.circuit import CircuitBreaker
 from archon.modules.ai_providers.config import ProvidersConfig, RoutingConfig
 from archon.modules.ai_providers.privacy import redact_for_cloud
@@ -19,7 +25,7 @@ log = logging.getLogger(__name__)
 class TokenStream:
     provider: str
     model: str
-    tokens: Iterator[str]
+    tokens: Iterator[str | ToolProposal]
 
 
 class ProviderManager:
@@ -80,12 +86,17 @@ class ProviderManager:
         raise ProviderUnavailable(f"no provider available for task '{task_type}'") from last_error
 
     def stream(
-        self, task_type: str, messages: list[Message], *, local_only: bool = False
+        self,
+        task_type: str,
+        messages: list[Message],
+        *,
+        local_only: bool = False,
+        tools: list[dict[str, Any]] | None = None,
     ) -> TokenStream:
         """Like chat, but fallback is only possible until the first token arrives."""
         last_error: Exception | None = None
         for provider, model, outgoing in self._candidates(task_type, messages, local_only):
-            tokens = provider.stream(outgoing, model=model)
+            tokens = provider.stream(outgoing, model=model, tools=tools)
             try:
                 first = next(tokens, "")
             except (ProviderUnavailable, ProviderTimeout) as exc:

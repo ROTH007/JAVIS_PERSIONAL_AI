@@ -89,6 +89,17 @@ The home page shows live system readings, provider status, knowledge counts, qui
 recent activity and a command bar that starts a new chat. Readings are sampled every 15 seconds
 while the tab is visible. GPU and voice input are shown as unavailable: they are not built.
 
+## Time and weather
+
+The model has no clock, so the app gives it one: obvious time and date questions get this
+computer's clock added to the prompt, and for other wording the model can call a read-only
+`get_current_time` tool.
+
+Weather questions are answered from [Open-Meteo](https://open-meteo.com/) (free, no API key,
+non-commercial use). No model is involved, and only the coordinates in `.env` are sent:
+`WEATHER_CITY`, `WEATHER_LATITUDE`, `WEATHER_LONGITUDE`. It reports current conditions for that
+one place; there is no forecast.
+
 ## Laptop health check
 
 The **Status** page and `GET /api/v1/system/health` report processor, memory, disks, battery,

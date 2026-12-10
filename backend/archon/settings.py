@@ -10,6 +10,7 @@ from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from archon.core.contracts.weather import Location
 from archon.modules.ai_providers.config import FAKE_PROVIDER, ProvidersConfig
 from archon.modules.knowledge.config import KnowledgeConfig
 
@@ -32,6 +33,15 @@ class EnvSettings(BaseSettings):
     archon_config_dir: Path = REPO_ROOT / "config"
     flask_run_host: str = "127.0.0.1"
     flask_run_port: int = 5000
+    # Where "what's the weather" looks. Kept in .env so your location is never committed.
+    weather_city: str = ""
+    weather_latitude: float | None = None
+    weather_longitude: float | None = None
+
+    @field_validator("weather_latitude", "weather_longitude", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
 
     @field_validator("archon_provider_override")
     @classmethod
@@ -83,6 +93,16 @@ class Settings(BaseModel):
     knowledge: KnowledgeConfig
     # Provider API keys, by environment variable name.
     secrets: dict[str, SecretStr]
+
+    def weather_location(self) -> Location | None:
+        env = self.env
+        if not env.weather_city or env.weather_latitude is None or env.weather_longitude is None:
+            return None
+        return Location(
+            name=env.weather_city,
+            latitude=env.weather_latitude,
+            longitude=env.weather_longitude,
+        )
 
 
 def _read_yaml(path: Path) -> Any:

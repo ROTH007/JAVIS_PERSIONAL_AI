@@ -25,6 +25,9 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "ARCHON_CONFIG_DIR",
         "FLASK_RUN_HOST",
         "FLASK_RUN_PORT",
+        "WEATHER_CITY",
+        "WEATHER_LATITUDE",
+        "WEATHER_LONGITUDE",
     ):
         monkeypatch.delenv(name, raising=False)
 

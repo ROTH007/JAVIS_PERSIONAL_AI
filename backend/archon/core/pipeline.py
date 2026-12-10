@@ -1,28 +1,37 @@
 """The request pipeline: intent -> context -> plan -> control -> execute -> verify -> memory.
 
 Several stages are still stubs. The invariant: model output is only ever a *proposal*.
-Nothing here executes anything; the laptop health check only reads.
+Nothing here acts on the machine: the health check, clock and weather lookup only read.
 """
 
 import logging
 import uuid
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from threading import Lock
+from typing import Any
 
 from archon.core.contracts.conversations import ConversationRepository
-from archon.core.contracts.errors import ConversationNotFound, ProviderError
+from archon.core.contracts.errors import (
+    ConversationNotFound,
+    ProviderError,
+    WeatherUnavailable,
+)
 from archon.core.contracts.knowledge import KnowledgeHit
-from archon.core.contracts.llm import LLMResult, Message, Usage
+from archon.core.contracts.llm import LLMResult, Message, ToolProposal, Usage
 from archon.core.contracts.system import HealthReport
 from archon.core.contracts.tools import ActionProposal
+from archon.core.contracts.weather import WeatherSource
 from archon.core.events import EventBus
 from archon.modules.ai_providers.manager import ProviderManager
+from archon.modules.clock import CLOCK_TOOL, describe_now, tool_schema
 from archon.modules.conversation.history import recent_history
 from archon.modules.intent.service import Intent, IntentService
 from archon.modules.knowledge import KnowledgeService
 from archon.modules.system_monitor import SystemMonitor, describe_for_model
+from archon.modules.weather import NOT_CONFIGURED, UNREACHABLE, describe_weather
 
 log = logging.getLogger(__name__)
 
@@ -32,7 +41,7 @@ MAX_TITLE_LENGTH = 60
 SYSTEM_PROMPT = (
     "You are {name}, a local-first personal assistant. Answer concisely. "
     "You cannot yet run commands, open apps, read files or browse the web, "
-    "so never claim to have done so."
+    "so never claim to have done so. You have no calendar, email or reminders."
 )
 
 
@@ -59,7 +68,11 @@ class ArchonPipeline:
         knowledge: KnowledgeService | None = None,
         monitor: SystemMonitor | None = None,
         name: str = "Assistant",
+        weather: WeatherSource | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
     ) -> None:
+        self._weather = weather
+        self._clock = clock
         self._system_prompt = SYSTEM_PROMPT.format(name=name)
         self._monitor = monitor
         self._intents = IntentService()
@@ -108,29 +121,68 @@ class ArchonPipeline:
             return True
 
     def stream(self, ctx: PipelineContext) -> Iterator[str]:
-        """Run a claimed task, yielding reply tokens as they arrive.
-
-        Streaming carries text only: no tools are offered, so there are no proposals.
-        """
+        """Run a claimed task, yielding reply tokens as they arrive."""
         for stage in STAGES:
             if stage == "plan":
-                reply = self._providers.stream(
-                    "chat", ctx.messages, local_only=ctx.intent == "health_check"
-                )
-                parts: list[str] = []
-                for token in reply.tokens:
-                    parts.append(token)
-                    yield token
-                ctx.result = LLMResult(
-                    text="".join(parts),
-                    usage=Usage(),
-                    provider=reply.provider,
-                    model=reply.model,
-                    finish_reason="stop",
-                )
+                yield from self._stream_plan(ctx)
             else:
                 getattr(self, f"_{stage}")(ctx)
             self._finished(ctx, stage)
+
+    def _stream_plan(self, ctx: PipelineContext) -> Iterator[str]:
+        if ctx.intent == "weather":
+            ctx.result = self._weather_result(ctx)
+            yield ctx.result.text
+            return
+        local_only = ctx.intent == "health_check"
+        tools = self._tools_for(ctx)
+        parts: list[str] = []
+        while True:
+            reply = self._providers.stream("chat", ctx.messages, local_only=local_only, tools=tools)
+            called: list[ToolProposal] = []
+            for item in reply.tokens:
+                if isinstance(item, ToolProposal):
+                    called.append(item)
+                else:
+                    parts.append(item)
+                    yield item
+            if not (tools and called) or "".join(parts).strip():
+                break
+            # The model asked for the clock instead of answering: give it the time and ask again.
+            self._add_clock(ctx)
+            tools = None
+        ctx.result = LLMResult(
+            text="".join(parts),
+            usage=Usage(),
+            provider=reply.provider,
+            model=reply.model,
+            finish_reason="stop",
+        )
+
+    def _tools_for(self, ctx: PipelineContext) -> list[dict[str, Any]] | None:
+        """Only ordinary chat is offered the clock; other intents already have their data."""
+        return [tool_schema(CLOCK_TOOL)] if ctx.intent == "chat" else None
+
+    def _add_note(self, ctx: PipelineContext, note: str) -> None:
+        system = ctx.messages[0]
+        ctx.messages[0] = Message(role="system", content=f"{system.content}\n\n{note}")
+
+    def _add_clock(self, ctx: PipelineContext) -> None:
+        self._add_note(ctx, describe_now(self._clock()))
+
+    def _weather_result(self, ctx: PipelineContext) -> LLMResult:
+        """Answer straight from the weather service: no model is called."""
+        if self._weather is None:
+            text = NOT_CONFIGURED
+        else:
+            try:
+                text = describe_weather(self._weather.current(), ctx.messages[-1].content)
+            except WeatherUnavailable:
+                log.warning("weather lookup failed", exc_info=True)
+                text = UNREACHABLE
+        return LLMResult(
+            text=text, usage=Usage(), provider="open-meteo", model="current", finish_reason="stop"
+        )
 
     def _finished(self, ctx: PipelineContext, stage: str) -> None:
         ctx.stages_run.append(stage)
@@ -141,15 +193,19 @@ class ArchonPipeline:
             return self._tasks.get(task_id)
 
     def _intent(self, ctx: PipelineContext) -> None:
-        """Does this request need the laptop health check?"""
+        """Does this request need the health check, the weather or the clock?"""
         ctx.intent = self._intents.classify(ctx.messages[-1].content)
 
     def _context(self, ctx: PipelineContext) -> None:
         """Add recent turns, then trusted knowledge. TODO: long-term memory (modules/memory)."""
         history = recent_history(self._conversations.messages(ctx.conversation_id))
         ctx.messages[1:1] = history
+        if ctx.intent == "weather":
+            return  # answered without a model
         self._add_knowledge(ctx)
         self._add_health(ctx)
+        if ctx.intent == "time":
+            self._add_clock(ctx)
 
     def _add_health(self, ctx: PipelineContext) -> None:
         """Run the read-only check and give the model the results with its instructions."""
@@ -161,8 +217,7 @@ class ArchonPipeline:
         except Exception:
             log.exception("health check failed")
             note = "The laptop health check failed. Say so, and do not guess any readings."
-        system = ctx.messages[0]
-        ctx.messages[0] = Message(role="system", content=f"{system.content}\n\n{note}")
+        self._add_note(ctx, note)
 
     def _add_knowledge(self, ctx: PipelineContext) -> None:
         """Trusted and User-provided knowledge only, never Restricted, each labelled."""
@@ -180,10 +235,21 @@ class ArchonPipeline:
 
     def _plan(self, ctx: PipelineContext) -> None:
         """Ask the model for a reply. Tool proposals are recorded, never acted on."""
+        if ctx.intent == "weather":
+            ctx.result = self._weather_result(ctx)
+            return
         # Health data describes this machine, so it never goes to a cloud provider.
         local_only = ctx.intent == "health_check"
-        ctx.result = self._providers.chat("chat", ctx.messages, local_only=local_only)
-        ctx.proposals = [ActionProposal(**p.model_dump()) for p in ctx.result.tool_proposals]
+        tools = self._tools_for(ctx)
+        ctx.result = self._providers.chat("chat", ctx.messages, local_only=local_only, tools=tools)
+        if tools and any(p.tool == CLOCK_TOOL.name for p in ctx.result.tool_proposals):
+            self._add_clock(ctx)
+            ctx.result = self._providers.chat("chat", ctx.messages, local_only=local_only)
+        ctx.proposals = [
+            ActionProposal(**p.model_dump())
+            for p in ctx.result.tool_proposals
+            if p.tool != CLOCK_TOOL.name
+        ]
 
     def _control(self, ctx: PipelineContext) -> None:
         """TODO: every proposal must pass rules and permissions (modules/control)."""

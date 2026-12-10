@@ -102,10 +102,20 @@ class OllamaProvider:
         )
 
     def stream(
-        self, messages: list[Message], *, model: str, options: dict[str, Any] | None = None
-    ) -> Iterator[str]:
+        self,
+        messages: list[Message],
+        *,
+        model: str,
+        tools: list[dict[str, Any]] | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> Iterator[str | ToolProposal]:
         with translated_errors():
-            for chunk in self._client.chat(**self._request(messages, model, options), stream=True):
+            request = self._request(messages, model, options)
+            for chunk in self._client.chat(**request, tools=tools, stream=True):
+                for call in chunk.message.tool_calls or []:
+                    yield ToolProposal(
+                        tool=call.function.name, params=dict(call.function.arguments)
+                    )
                 if chunk.message.content:
                     yield chunk.message.content
 

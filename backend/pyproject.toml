@@ -93,6 +93,7 @@ name = "Modules are independent of each other"
 type = "independence"
 modules = [
     "archon.modules.ai_providers",
+    "archon.modules.clock",
     "archon.modules.conversation",
     "archon.modules.intent",
     "archon.modules.knowledge",
@@ -105,6 +106,7 @@ modules = [
     "archon.modules.system_monitor",
     "archon.modules.voice",
     "archon.modules.vision",
+    "archon.modules.weather",
 ]
 
 [dependency-groups]
