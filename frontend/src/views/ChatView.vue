@@ -77,6 +77,9 @@ function submit() {
         </p>
         <p v-if="message.content" class="whitespace-pre-wrap">{{ message.content }}</p>
         <p v-else class="animate-pulse text-slate-500">{{ t('chat.thinking') }}</p>
+        <p v-if="message.sources?.length" class="mt-2 text-xs text-accent" data-testid="sources">
+          {{ t('chat.sources') }} {{ message.sources.map((s) => s.title).join(', ') }}
+        </p>
       </li>
     </ol>
     <p v-if="chat.error" role="alert" class="text-sm text-red-400">

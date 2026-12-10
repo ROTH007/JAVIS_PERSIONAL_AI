@@ -46,7 +46,7 @@ def test_chat_errors(client: FlaskClient) -> None:
     assert client.get("/api/v1/chat/unknown/stream").status_code == 404
 
 
-@pytest.mark.parametrize("path", ["knowledge", "memory", "approvals", "audit"])
+@pytest.mark.parametrize("path", ["memory", "approvals", "audit"])
 def test_unbuilt_areas_return_501(client: FlaskClient, path: str) -> None:
     response = client.get(f"/api/v1/{path}")
     assert response.status_code == 501

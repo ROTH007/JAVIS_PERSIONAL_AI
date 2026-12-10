@@ -1,17 +1,13 @@
-"""Storage contracts. Knowledge and Memory are deliberately separate."""
+"""Storage contracts for Memory and the audit log.
+
+The Knowledge Base contract is in core/contracts/knowledge.py: Knowledge and Memory are
+deliberately separate.
+"""
 
 from datetime import datetime
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
-
-
-class KnowledgeItem(BaseModel):
-    id: str
-    category: str
-    content: str
-    trust_status: str
-    access_level: str
 
 
 class MemoryItem(BaseModel):
@@ -26,15 +22,6 @@ class AuditEntry(BaseModel):
     actor: str
     action: str
     detail: dict[str, Any] = Field(default_factory=dict)
-
-
-@runtime_checkable
-class KnowledgeRepository(Protocol):
-    def add(self, item: KnowledgeItem, embedding: list[float]) -> None: ...
-
-    def get(self, item_id: str) -> KnowledgeItem | None: ...
-
-    def search(self, embedding: list[float], *, limit: int = 5) -> list[KnowledgeItem]: ...
 
 
 @runtime_checkable

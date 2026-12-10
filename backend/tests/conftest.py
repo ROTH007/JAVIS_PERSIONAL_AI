@@ -21,6 +21,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "ARCHON_ENV",
         "ARCHON_PROVIDER_OVERRIDE",
         "ARCHON_HISTORY",
+        "ARCHON_KNOWLEDGE_STORE",
         "ARCHON_CONFIG_DIR",
         "FLASK_RUN_HOST",
         "FLASK_RUN_PORT",
@@ -32,6 +33,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("ARCHON_PROVIDER_OVERRIDE", "fake")
     monkeypatch.setenv("ARCHON_HISTORY", "memory")
+    monkeypatch.setenv("ARCHON_KNOWLEDGE_STORE", "memory")
     monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
     # Nothing listens on port 1, so status checks fail fast without a database.
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://archon:dbpass-xyz@127.0.0.1:1/archon")

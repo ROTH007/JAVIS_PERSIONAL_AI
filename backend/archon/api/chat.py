@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from archon.api.deps import services
 from archon.core.contracts.errors import ProviderError, StorageUnavailable
+from archon.core.contracts.knowledge import KnowledgeHit
 
 bp = Blueprint("chat", __name__, url_prefix="/chat")
 log = logging.getLogger(__name__)
@@ -40,10 +41,21 @@ def create() -> Response:
         provider=ctx.result.provider,
         model=ctx.result.model,
         proposals=[p.model_dump() for p in ctx.proposals],
+        sources=_sources(ctx.sources),
     )
 
 
-def _event(data: dict[str, str], name: str | None = None) -> str:
+def _sources(hits: list[KnowledgeHit]) -> list[dict[str, str]]:
+    """Knowledge records the reply was given (titles only, never Restricted ones)."""
+    seen: dict[str, dict[str, str]] = {}
+    for h in hits:
+        seen.setdefault(
+            h.item_id, {"item_id": h.item_id, "title": h.title, "trust_status": h.trust_status}
+        )
+    return list(seen.values())
+
+
+def _event(data: dict[str, object], name: str | None = None) -> str:
     prefix = f"event: {name}\n" if name else ""
     return f"{prefix}data: {json.dumps(data)}\n\n"
 
@@ -76,6 +88,8 @@ def stream(task_id: str) -> Response:
         except NotImplementedError:
             yield _event({"error": "not implemented yet"}, "failed")
         else:
+            if ctx.sources:
+                yield _event({"sources": _sources(ctx.sources)}, "sources")
             yield _event({}, "done")
 
     return Response(events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache"})

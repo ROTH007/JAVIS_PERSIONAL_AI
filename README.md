@@ -65,6 +65,24 @@ Chats are saved in PostgreSQL, so the database must be running and migrated
 (`db-up`, then `db-migrate`). Recent turns (about 4,000 tokens) are sent with each new message.
 To run without a database, set `ARCHON_HISTORY=memory`; history is then lost on restart.
 
+## Knowledge Base
+
+Open **Knowledge** in the UI, or use `/api/v1/knowledge`. Every record has a source, a category,
+a trust status and an access level, and every change is versioned and logged.
+
+- Things you add start as **User-provided**; uploads and AI suggestions start as **Pending**;
+  registered project files and documents from `authoritative_sources` start as **Trusted**.
+  The AI can never make anything Trusted.
+- New knowledge that closely matches a Trusted record but says something different is held as
+  Pending and flagged as a conflict. Records past their revalidation date become **Outdated**
+  when `POST /api/v1/knowledge/expire-due` runs.
+- Search is hybrid (pgvector cosine + PostgreSQL full text, merged with reciprocal rank fusion).
+  Chat only gets Trusted and User-provided knowledge, never Restricted, and shows what it used.
+- Embeddings come from the `embed` model in `config/providers.yaml` (`ollama pull qwen3-embedding:0.6b`).
+- `ARCHON_KNOWLEDGE_STORE=memory` keeps it in memory only (no database needed, nothing saved).
+- PostgreSQL tests: set `ARCHON_TEST_DATABASE_URL` to a migrated database and run
+  `uv run pytest tests/integration` (they empty the knowledge tables).
+
 ## Everyday commands
 
 | Task | Windows | Make |
@@ -94,7 +112,7 @@ See [docs/architecture.md](docs/architecture.md).
 ## Not implemented yet
 
 - Claude calls (the adapter raises `NotImplementedError`)
-- Knowledge retrieval (RAG), long-term memory
+- Long-term memory; PDF/Office uploads and scheduled revalidation for the Knowledge Base
 - Intent, planning, rules, permissions, audit, execution, verification
 - Circuit breaker, retries and the cloud privacy redactor. **Keep `cloud_enabled: false` until
   the redactor exists.**

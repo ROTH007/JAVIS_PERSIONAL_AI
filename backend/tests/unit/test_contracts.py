@@ -51,5 +51,8 @@ def test_event_bus_isolates_failing_handlers() -> None:
 
 
 def test_knowledge_and_memory_are_separate_contracts() -> None:
-    assert repositories.KnowledgeRepository is not repositories.MemoryRepository
+    from archon.core.contracts import knowledge
+
+    assert knowledge.KnowledgeRepository is not repositories.MemoryRepository
+    assert not hasattr(repositories, "KnowledgeRepository")
     assert not hasattr(repositories.AuditRepository, "delete")

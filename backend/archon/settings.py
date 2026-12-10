@@ -7,10 +7,11 @@ from typing import Any, Literal
 
 import yaml
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from archon.modules.ai_providers.config import FAKE_PROVIDER, ProvidersConfig
+from archon.modules.knowledge.config import KnowledgeConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ENV_FILE = REPO_ROOT / ".env"
@@ -26,6 +27,8 @@ class EnvSettings(BaseSettings):
     archon_provider_override: str = ""
     # "memory" keeps chat history only until the backend stops (no database needed).
     archon_history: Literal["database", "memory"] = "database"
+    # "memory" keeps the Knowledge Base only until the backend stops (no database needed).
+    archon_knowledge_store: Literal["database", "memory"] = "database"
     archon_config_dir: Path = REPO_ROOT / "config"
     flask_run_host: str = "127.0.0.1"
     flask_run_port: int = 5000
@@ -65,13 +68,6 @@ class PermissionsConfig(_Strict):
         if set(value) != set(range(5)):
             raise ValueError("tiers 0-4 must all be defined")
         return value
-
-
-class KnowledgeConfig(_Strict):
-    categories: list[str] = Field(min_length=1)
-    trust_status: list[str] = Field(min_length=1)
-    access_level: list[str] = Field(min_length=1)
-    revalidation_days: dict[str, int]
 
 
 class Settings(BaseModel):
