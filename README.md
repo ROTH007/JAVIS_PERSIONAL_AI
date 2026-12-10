@@ -92,8 +92,9 @@ while the tab is visible. The GPU reading is shown as unavailable: it is not bui
 ## Clap to wake
 
 The page opens on a resting ring. Clap twice within a second, or press **Tap to wake**. JAVIS says
-"Welcome home, sir", reads a short laptop health summary (no language model involved), asks how it
-can help, and the chat appears. Reloading the page brings the ring back.
+"Welcome home, sir" and the ring gives way to the dashboard, while JAVIS goes on to read a short
+laptop health summary (no language model involved) and ask how it can help. Reloading the page
+brings the ring back.
 
 Clap detection runs entirely in the browser: the microphone is reduced to loudness figures in an
 audio worklet, nothing is recorded or sent, and the microphone is released when you leave the tab

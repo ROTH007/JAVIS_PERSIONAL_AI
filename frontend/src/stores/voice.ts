@@ -100,6 +100,10 @@ export const useVoiceStore = defineStore('voice', () => {
         buffer += token
         take(false)
       },
+      /** Resolves once what has been cut off so far is spoken, or the speech was stopped. */
+      spoken(): Promise<void> {
+        return playing
+      },
       /** Resolves when everything has been spoken, or the speech was stopped. */
       end(): Promise<void> {
         take(true)

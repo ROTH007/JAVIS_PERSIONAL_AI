@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import WakeScreen from '../src/components/WakeScreen.vue'
+import { useWakeStore } from '../src/stores/wake'
 import { createClapDetector, type Frame, type Heard } from '../src/wake/clapDetector'
 import { openClapMicrophone } from '../src/wake/microphone'
 
@@ -84,11 +85,15 @@ describe('clap detector', () => {
 const stopListening = vi.fn()
 const close = vi.fn()
 let frames: (frame: Frame) => void
-let spoken: string[] = []
+/** Each spoken line, with the wake phase at the moment it was sent to be spoken. */
+let spoken: [string, string][] = []
+let healthChecks = 0
 
 class FakeAudio {
   onended: (() => void) | null = null
-  play = async () => queueMicrotask(() => this.onended?.())
+  play = async () => {
+    setTimeout(() => this.onended?.(), 50)
+  }
   pause = vi.fn()
 }
 
@@ -96,6 +101,7 @@ beforeEach(() => {
   localStorage.clear()
   setActivePinia(createPinia())
   spoken = []
+  healthChecks = 0
   stopListening.mockClear()
   close.mockClear()
   vi.mocked(openClapMicrophone).mockImplementation(async (onFrame) => {
@@ -109,9 +115,10 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/system/health')) {
-        return new Response(JSON.stringify({ summary: 'Disk C is 89% full.' }))
+        healthChecks += 1
+        return new Response(JSON.stringify({ summary: 'Disk C is 89% full.', readings: {} }))
       }
-      spoken.push(JSON.parse(init!.body as string).text)
+      spoken.push([JSON.parse(init!.body as string).text, useWakeStore().phase])
       return new Response('wav')
     }),
   )
@@ -120,15 +127,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 const find = (wrapper: ReturnType<typeof mount>, id: string) => wrapper.find(`[data-testid=${id}]`)
+const SLOW = { timeout: 4000 }
 
 describe('wake screen', () => {
-  it('shows only the ring until two claps, then greets and wakes', async () => {
+  it('shows only the ring until two claps, then hands over after the welcome', async () => {
     const wrapper = mount(WakeScreen)
     await flushPromises()
+    const wake = useWakeStore()
     expect(find(wrapper, 'wake-name').text()).toBe('JAVIS')
     expect(find(wrapper, 'wake-hint').text()).toContain('Clap twice')
     expect(wrapper.find('input').exists()).toBe(false)
-    expect(wrapper.emitted('awake')).toBeUndefined()
 
     let time = 0
     const feed = (rms: number, count = 1) => {
@@ -138,10 +146,19 @@ describe('wake screen', () => {
       feed(0.005, 30)
       for (const rms of [0.3, 0.15, 0.05]) feed(rms)
     }
-    await vi.waitFor(() => expect(wrapper.emitted('awake')).toHaveLength(1))
-    expect(spoken.join(' ')).toBe('Welcome home, sir. Disk C is 89% full. What can I help you with, sir?')
+    await vi.waitFor(() => expect(wake.phase).toBe('welcoming'))
     expect(stopListening).toHaveBeenCalled()
-    expect(close).toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+
+    await vi.waitFor(() => expect(wake.phase).toBe('awake'), SLOW)
+    wrapper.unmount() // the dashboard replaces the wake screen; the greeting carries on
+    await vi.waitFor(() => expect(close).toHaveBeenCalled(), SLOW)
+    expect(spoken.map(([line]) => line).join(' ')).toBe(
+      'Welcome home, sir. Disk C is 89% full. What can I help you with, sir?',
+    )
+    // The summary is spoken over the dashboard, not before it appears.
+    expect(spoken.slice(1).every(([, phase]) => phase === 'awake')).toBe(true)
+    expect(healthChecks).toBe(1)
   })
 
   it('offers a button when the microphone is refused', async () => {
@@ -150,8 +167,8 @@ describe('wake screen', () => {
     await flushPromises()
     expect(find(wrapper, 'wake-hint').text()).toContain("isn't available")
     await find(wrapper, 'tap-to-wake').trigger('click')
-    await vi.waitFor(() => expect(wrapper.emitted('awake')).toHaveLength(1))
-    expect(spoken[0]).toBe('Welcome home, sir.')
+    await vi.waitFor(() => expect(useWakeStore().phase).toBe('awake'), SLOW)
+    expect(spoken[0]![0]).toBe('Welcome home, sir.')
   })
 
   it('can be skipped', async () => {
@@ -159,8 +176,7 @@ describe('wake screen', () => {
     await flushPromises()
     await find(wrapper, 'tap-to-wake').trigger('click')
     await find(wrapper, 'wake-skip').trigger('click')
-    await flushPromises()
-    expect(wrapper.emitted('awake')).toHaveLength(1)
+    expect(useWakeStore().phase).toBe('awake')
   })
 
   it('releases the microphone while the tab is hidden', async () => {
