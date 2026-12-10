@@ -43,7 +43,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—
 </script>
 
 <template>
-  <aside class="flex w-[28rem] shrink-0 flex-col border-l border-surface-line bg-surface-raised" data-test="kb-detail">
+  <aside class="flex w-[28rem] shrink-0 flex-col border-l border-surface-line bg-surface-raised/90" data-test="kb-detail">
     <header class="flex items-start justify-between gap-3 border-b border-surface-line p-5">
       <div>
         <h2 class="text-lg font-semibold text-slate-100">{{ detail.item.title }}</h2>

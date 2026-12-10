@@ -30,7 +30,7 @@ const label: Record<Severity, MessageKey> = {
 <template>
   <section class="space-y-3" aria-labelledby="health-title">
     <header class="flex items-center justify-between">
-      <h2 id="health-title" class="text-lg font-semibold">{{ t('health.title') }}</h2>
+      <h2 id="health-title" class="page-title">{{ t('health.title') }}</h2>
       <button
         type="button"
         class="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-surface hover:bg-accent-strong disabled:opacity-40"
@@ -52,7 +52,7 @@ const label: Record<Severity, MessageKey> = {
       <li
         v-for="finding in store.report.findings"
         :key="finding.id"
-        class="rounded-lg border bg-surface-raised p-3"
+        class="panel p-3"
         :class="card[finding.severity]"
         :data-severity="finding.severity"
       >
@@ -77,7 +77,7 @@ const label: Record<Severity, MessageKey> = {
           { key: 'memory' as const, items: store.report.readings.top_memory },
         ]"
         :key="list.key"
-        class="rounded-lg border border-surface-line bg-surface-raised p-3"
+        class="panel p-3"
       >
         <h3 class="mb-1 font-medium">
           {{ t(list.key === 'cpu' ? 'health.topCpu' : 'health.topMemory') }}

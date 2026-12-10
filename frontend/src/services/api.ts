@@ -42,6 +42,9 @@ export interface HealthReport {
   overall: Severity
   findings: Finding[]
   readings: {
+    cpu_percent: number | null
+    memory_percent: number | null
+    disks: { mount: string; percent_used: number }[]
     top_cpu: ProcessReading[]
     top_memory: ProcessReading[]
     unavailable: string[]
@@ -161,6 +164,7 @@ export interface KnowledgeQuery {
   trust?: TrustStatus[]
   category?: Category[]
   includeRestricted?: boolean
+  limit?: number
 }
 
 export type KnowledgeResult =
@@ -226,6 +230,7 @@ export const api = {
       if (q.trust?.length) params.set('trust', q.trust.join(','))
       if (q.category?.length) params.set('category', q.category.join(','))
       if (q.includeRestricted) params.set('include_restricted', 'true')
+      if (q.limit) params.set('limit', String(q.limit))
       return request<KnowledgeResult>('GET', `/knowledge?${params}`)
     },
     add: (body: NewKnowledge) => request<KnowledgeItem>('POST', '/knowledge', body),

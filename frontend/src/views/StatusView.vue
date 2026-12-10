@@ -15,7 +15,7 @@ onMounted(store.load)
     <HealthFindings />
     <section class="space-y-4">
       <header class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold">{{ t('status.title') }}</h2>
+        <h2 class="page-title">{{ t('status.title') }}</h2>
         <button class="text-sm text-accent hover:underline" @click="store.load">
           {{ t('status.refresh') }}
         </button>
@@ -28,7 +28,7 @@ onMounted(store.load)
         <li
           v-for="provider in store.providers"
           :key="provider.name"
-          class="flex items-center justify-between rounded-lg border border-surface-line bg-surface-raised p-3"
+          class="flex items-center justify-between panel p-3"
         >
           <span>
             <span class="font-medium">{{ provider.name }}</span>

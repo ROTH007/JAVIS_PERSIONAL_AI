@@ -5,8 +5,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        surface: { DEFAULT: '#0b1117', raised: '#121b24', line: '#223040' },
-        accent: { DEFAULT: '#22d3ee', strong: '#06b6d4' },
+        surface: { DEFAULT: '#050b19', raised: '#0a1630', line: '#1c3560' },
+        accent: { DEFAULT: '#38bdf8', strong: '#0ea5e9' },
+        glow: '#6366f1',
       },
     },
   },
