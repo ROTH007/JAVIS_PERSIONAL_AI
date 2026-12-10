@@ -119,6 +119,9 @@ export class HudRing {
   private readonly still = reducedMotion()
   private paused = false
   private lastFrame = 0
+  /** Seconds of rotation so far, so that changing speed does not make the dial jump. */
+  private turned = 0
+  private lastDrawn = performance.now()
   private readonly bandColor = new Color()
   private opts: Required<Omit<HudOptions, 'value' | 'secondary'>>
 
@@ -200,6 +203,10 @@ export class HudRing {
     if (this.still) this.render(performance.now())
   }
 
+  setSpin(spin: number) {
+    this.opts.spin = spin
+  }
+
   setColors(color?: string, accent?: string) {
     if (color) {
       this.opts.color = color
@@ -259,7 +266,9 @@ export class HudRing {
   private render(now: number) {
     const t = (now - this.started) / 1000
     const motion = this.still ? 0 : this.opts.spin
-    for (const { obj, speed } of this.spinners) obj.rotation.z = t * speed * motion
+    this.turned += Math.min(0.1, Math.max(0, now - this.lastDrawn) / 1000) * motion
+    this.lastDrawn = now
+    for (const { obj, speed } of this.spinners) obj.rotation.z = this.turned * speed
     if (this.opts.tilt && !this.still) {
       this.root.rotation.x = -0.32 + Math.sin(t * 0.4) * 0.05
       this.root.rotation.y = Math.sin(t * 0.3) * 0.08

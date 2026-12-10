@@ -36,7 +36,7 @@ SYSTEM_PROCESSES = frozenset(
 _ORDER = {"problem": 0, "warning": 1, "ok": 2}
 
 
-def _closable(processes: list[ProcessReading]) -> list[ProcessReading]:
+def closable(processes: list[ProcessReading]) -> list[ProcessReading]:
     return [p for p in processes if p.name.lower() not in SYSTEM_PROCESSES]
 
 
@@ -75,7 +75,7 @@ def memory_findings(s: SystemSnapshot) -> list[Finding]:
     if severity != "ok":
         suggestion = "Close apps or browser tabs you are not using."
         heavy = ", ".join(
-            f"{p.name} ({p.memory_mb / 1024:.1f} GB)" for p in _closable(s.top_memory)[:2]
+            f"{p.name} ({p.memory_mb / 1024:.1f} GB)" for p in closable(s.top_memory)[:2]
         )
         if heavy:
             suggestion += f" The biggest right now: {heavy}."
@@ -97,7 +97,7 @@ def cpu_findings(s: SystemSnapshot) -> list[Finding]:
     suggestion = None
     if severity != "ok":
         suggestion = "Wait a minute and check again; a short spike is normal."
-        busiest = _closable(s.top_cpu)
+        busiest = closable(s.top_cpu)
         if busiest:
             suggestion += f" If it stays high, look at {busiest[0].name} in Task Manager."
     return [

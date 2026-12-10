@@ -106,3 +106,40 @@ def test_model_summary_is_compact_and_treats_names_as_data() -> None:
 
     healthy = describe_for_model(SystemMonitor(FakeProbe()).check())
     assert "No warnings or problems were found." in healthy
+
+
+def _summary(**changes: object) -> str:
+    return SystemMonitor(FakeProbe(snapshot(**changes))).check().summary
+
+
+def test_spoken_summary_of_a_healthy_laptop() -> None:
+    assert _summary() == (
+        "Processor at 10 percent. Battery at 80 percent, plugged in. Everything looks normal."
+    )
+
+
+def test_spoken_summary_names_what_is_flagged() -> None:
+    summary = _summary(
+        cpu_percent=96,
+        top_cpu=[process("dwm.exe", cpu=40), process("encoder.exe", cpu=30)],
+        battery=BatteryReading(percent=15, plugged_in=False),
+        disks=[disk("C:", 89)],
+        memory_percent=93,
+    )
+    assert "Processor at 96 percent, which is high. encoder is using the most." in summary
+    assert "Battery at 15 percent, on battery power. Please plug in the charger." in summary
+    assert "Two things need your attention." in summary
+    assert "Disk C is 89% full." in summary
+    assert "Memory is 93% in use. browser is using the most." in summary
+    assert "normal" not in summary
+
+
+def test_spoken_summary_stays_short() -> None:
+    summary = _summary(disks=[disk(f"{letter}:", 96) for letter in "CDEFG"])
+    assert summary.count("full.") == 3
+    assert "5 things need your attention." in summary
+    assert summary.endswith("hear the rest.")
+
+
+def test_spoken_summary_skips_what_could_not_be_read() -> None:
+    assert _summary(cpu_percent=None, battery=None) == "Everything looks normal."

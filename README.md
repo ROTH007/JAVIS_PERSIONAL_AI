@@ -89,6 +89,17 @@ The home page shows live system readings, provider status, knowledge counts, qui
 recent activity and a command bar that starts a new chat. Readings are sampled every 15 seconds
 while the tab is visible. The GPU reading is shown as unavailable: it is not built.
 
+## Clap to wake
+
+The page opens on a resting ring. Clap twice within a second, or press **Tap to wake**. JAVIS says
+"Welcome home, sir", reads a short laptop health summary (no language model involved), asks how it
+can help, and the chat appears. Reloading the page brings the ring back.
+
+Clap detection runs entirely in the browser: the microphone is reduced to loudness figures in an
+audio worklet, nothing is recorded or sent, and the microphone is released when you leave the tab
+or once the greeting is over. It looks for two sudden, bright, very short sounds, so other sharp
+noises can trigger it. Thresholds are in `frontend/src/wake/clapDetector.ts`.
+
 ## Voice
 
 Download the speech models once (about 560 MB, needs internet):

@@ -16,6 +16,7 @@ export const useVoiceStore = defineStore('voice', () => {
   let url: string | null = null
   let finish: (() => void) | null = null
   let turn = 0
+  const ready = new Map<string, Promise<Blob | null>>()
 
   function stop() {
     turn += 1
@@ -25,6 +26,14 @@ export const useVoiceStore = defineStore('voice', () => {
     finish = null
     if (url) URL.revokeObjectURL(url)
     url = null
+  }
+
+  /** Make a line's audio ahead of time, so it can start the moment it is needed. */
+  function prepare(line: string) {
+    if (muted.value) return
+    const audio = api.speak(line)
+    ready.set(line, audio)
+    audio.catch(() => ready.delete(line)) // try again when it is actually wanted
   }
 
   /** Resolves when the clip has finished, or when it is stopped. */
@@ -62,7 +71,9 @@ export const useVoiceStore = defineStore('voice', () => {
         piece = 'The rest is on screen.'
         over = true
       }
-      const audio = making.then(() => (mine === turn ? api.speak(piece) : null))
+      const audio = making.then(() =>
+        mine === turn ? (ready.get(piece) ?? api.speak(piece)) : null,
+      )
       making = audio.catch(() => null)
       playing = playing
         .then(async () => {
@@ -109,5 +120,5 @@ export const useVoiceStore = defineStore('voice', () => {
     if (muted.value) stop()
   }
 
-  return { muted, error, startReply, speak, stop, toggleMute }
+  return { muted, error, prepare, startReply, speak, stop, toggleMute }
 })

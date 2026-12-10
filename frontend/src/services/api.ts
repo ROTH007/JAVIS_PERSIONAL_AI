@@ -41,6 +41,8 @@ export interface HealthReport {
   checked_at: string
   overall: Severity
   findings: Finding[]
+  /** A few sentences suited to being read aloud. */
+  summary?: string
   readings: {
     cpu_percent: number | null
     memory_percent: number | null
