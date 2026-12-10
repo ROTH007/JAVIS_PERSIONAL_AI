@@ -9,10 +9,14 @@ from archon.adapters.db.session import is_reachable, make_engine, make_session_f
 from archon.adapters.embeddings import build_embedder
 from archon.adapters.llm import build_llm_provider
 from archon.adapters.os.psutil_probe import PsutilSystemProbe
+from archon.adapters.speech.piper_voice import PiperSpeech
+from archon.adapters.speech.whisper import WhisperTranscriber
+from archon.adapters.weather.open_meteo import OpenMeteoWeather
 from archon.api.deps import Services
 from archon.core.contracts.conversations import ConversationRepository
 from archon.core.contracts.knowledge import KnowledgeRepository
 from archon.core.contracts.system import SystemProbe
+from archon.core.contracts.weather import WeatherSource
 from archon.core.events import EventBus
 from archon.core.pipeline import ArchonPipeline
 from archon.modules.ai_providers.manager import ProviderManager
@@ -22,7 +26,11 @@ from archon.modules.system_monitor import SystemMonitor
 from archon.settings import Settings
 
 
-def build_services(settings: Settings, probe: SystemProbe | None = None) -> Services:
+def build_services(
+    settings: Settings,
+    probe: SystemProbe | None = None,
+    weather: WeatherSource | None = None,
+) -> Services:
     config = settings.providers
     secrets = SecretStore({k: v.get_secret_value() for k, v in settings.secrets.items()})
 
@@ -72,11 +80,31 @@ def build_services(settings: Settings, probe: SystemProbe | None = None) -> Serv
     knowledge = KnowledgeService(knowledge_repo, embedder, settings.knowledge)
 
     monitor = SystemMonitor(probe or PsutilSystemProbe())
+    location = settings.weather_location()
+    if weather is None and location is not None:
+        weather = OpenMeteoWeather(location)
+
+    models_dir = settings.env.archon_models_dir
+    voice = settings.voice
 
     return Services(
         settings=settings,
+        tts=PiperSpeech(models_dir / "piper" / f"{voice.tts.voice}.onnx", voice.tts.speaker),
+        stt=WhisperTranscriber(
+            models_dir / "whisper" / voice.stt.model,
+            compute_type=voice.stt.compute_type,
+            threads=voice.stt.threads,
+        ),
         providers=manager,
-        pipeline=ArchonPipeline(manager, EventBus(), conversations, knowledge, monitor),
+        pipeline=ArchonPipeline(
+            manager,
+            EventBus(),
+            conversations,
+            knowledge,
+            monitor,
+            name=settings.app.name,
+            weather=weather,
+        ),
         embedder=embedder,
         conversations=conversations,
         knowledge=knowledge,

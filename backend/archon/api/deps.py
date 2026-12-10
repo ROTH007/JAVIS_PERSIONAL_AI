@@ -8,6 +8,7 @@ from flask import current_app
 
 from archon.core.contracts.conversations import ConversationRepository
 from archon.core.contracts.embeddings import EmbeddingProvider
+from archon.core.contracts.speech import SpeechToText, TextToSpeech
 from archon.core.pipeline import ArchonPipeline
 from archon.modules.ai_providers.manager import ProviderManager
 from archon.modules.ai_providers.secrets import SecretStore
@@ -29,6 +30,8 @@ class Services:
     monitor: SystemMonitor
     secrets: SecretStore
     database_reachable: Callable[[], bool]
+    stt: SpeechToText
+    tts: TextToSpeech
     # Runtime preferences; in memory until there is a table for them.
     preferences: dict[str, str] = field(default_factory=dict)
 

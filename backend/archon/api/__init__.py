@@ -15,6 +15,7 @@ from archon.api import (
     memory,
     providers,
     settings,
+    voice,
 )
 from archon.core.contracts.errors import ConversationNotFound, ProviderError, StorageUnavailable
 
@@ -38,6 +39,7 @@ def register_api(app: Flask) -> None:
         approvals,
         audit,
         settings,
+        voice,
     )
     for module in modules:
         api.register_blueprint(module.bp)

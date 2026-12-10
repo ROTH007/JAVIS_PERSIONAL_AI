@@ -59,8 +59,15 @@ class LLMProvider(Protocol):
     ) -> LLMResult: ...
 
     def stream(
-        self, messages: list[Message], *, model: str, options: dict[str, Any] | None = None
-    ) -> Iterator[str]: ...
+        self,
+        messages: list[Message],
+        *,
+        model: str,
+        tools: list[dict[str, Any]] | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> Iterator[str | ToolProposal]:
+        """Yield reply text, and any tool the model asks to use."""
+        ...
 
     def health(self) -> HealthStatus: ...
 

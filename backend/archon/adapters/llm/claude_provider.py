@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from typing import Any
 
-from archon.core.contracts.llm import HealthStatus, LLMResult, Message
+from archon.core.contracts.llm import HealthStatus, LLMResult, Message, ToolProposal
 
 
 class ClaudeProvider:
@@ -25,8 +25,13 @@ class ClaudeProvider:
         raise NotImplementedError
 
     def stream(
-        self, messages: list[Message], *, model: str, options: dict[str, Any] | None = None
-    ) -> Iterator[str]:
+        self,
+        messages: list[Message],
+        *,
+        model: str,
+        tools: list[dict[str, Any]] | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> Iterator[str | ToolProposal]:
         raise NotImplementedError
 
     def health(self) -> HealthStatus:

@@ -1,3 +1,4 @@
-# Voice (Whisper / Piper)
+# Voice
 
-Phase 5. Not started; no dependencies added yet.
+Speech to text (faster-whisper) and text to speech (Piper), both offline.
+Engines: `adapters/speech/`. Endpoints: `api/voice.py`. Settings: `config/voice.yaml`.

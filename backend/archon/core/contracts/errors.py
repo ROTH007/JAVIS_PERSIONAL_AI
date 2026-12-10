@@ -35,3 +35,15 @@ class ConversationNotFound(Exception):
 
 class StorageUnavailable(Exception):
     """The database cannot be used."""
+
+
+class WeatherUnavailable(Exception):
+    """The weather service could not be read."""
+
+
+class SpeechUnavailable(Exception):
+    """A speech model is missing or cannot run."""
+
+
+class InvalidAudio(Exception):
+    """The recording cannot be used."""

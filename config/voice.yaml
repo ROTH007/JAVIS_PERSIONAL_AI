@@ -1,0 +1,9 @@
+# Speech runs entirely on this machine. After changing a model here, run
+# scripts/download_voice_models.py and restart the backend.
+tts:
+  voice: en_GB-semaine-medium   # Piper voice: https://rhasspy.github.io/piper-samples/
+  speaker: obadiah              # only for voices with several speakers; otherwise remove
+stt:
+  model: base.en             # faster-whisper size: tiny.en, base.en, small.en
+  compute_type: int8         # smallest and fastest on CPU
+  threads: 6

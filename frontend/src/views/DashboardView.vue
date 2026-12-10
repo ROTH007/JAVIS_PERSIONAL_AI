@@ -4,7 +4,9 @@ import { RouterLink, useRouter } from 'vue-router'
 
 import CoreHero from '../components/dashboard/CoreHero.vue'
 import GaugeRing from '../components/dashboard/GaugeRing.vue'
+import StatDetail, { type StatKind } from '../components/hud/StatDetail.vue'
 import UsageGraph from '../components/dashboard/UsageGraph.vue'
+import MicButton from '../components/MicButton.vue'
 import NavIcon from '../components/NavIcon.vue'
 import { t, type MessageKey } from '../i18n'
 import { useChatStore } from '../stores/chat'
@@ -21,6 +23,7 @@ const providers = useProvidersStore()
 const data = useDashboardStore()
 const chat = useChatStore()
 const command = ref('')
+const openStat = ref<StatKind | null>(null)
 
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
@@ -119,13 +122,14 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
       <section class="panel space-y-3 p-4 xl:col-span-3" aria-labelledby="overview-title">
         <h2 id="overview-title" class="panel-title">{{ t('dashboard.overview') }}</h2>
         <div class="grid grid-cols-2 gap-3">
-          <GaugeRing label="CPU" :value="readings?.cpu_percent ?? null" />
-          <GaugeRing label="RAM" :value="readings?.memory_percent ?? null" />
+          <GaugeRing label="CPU" :value="readings?.cpu_percent ?? null" @open="openStat = 'cpu'" />
+          <GaugeRing label="RAM" :value="readings?.memory_percent ?? null" @open="openStat = 'ram'" />
           <GaugeRing
             :label="fullestDisk ? `${t('dashboard.disk')} ${fullestDisk.mount}` : t('dashboard.disk')"
             :value="fullestDisk?.percent_used ?? null"
+            @open="openStat = 'disk'"
           />
-          <GaugeRing label="GPU" :value="null" :note="t('dashboard.noGpu')" />
+          <GaugeRing label="GPU" :value="null" :note="t('dashboard.noGpu')" @open="openStat = 'gpu'" />
         </div>
         <UsageGraph :samples="health.samples" />
         <p v-if="health.error" role="alert" class="text-xs text-red-400">{{ health.error }}</p>
@@ -139,7 +143,12 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
       </section>
 
       <div class="xl:col-span-6">
-        <CoreHero :state="coreState" :model="activeProvider?.models.main ?? null" />
+        <CoreHero
+          :state="coreState"
+          :model="activeProvider?.models.main ?? null"
+          :load="readings?.cpu_percent ?? null"
+          :active="!openStat"
+        />
       </div>
 
       <section class="panel space-y-3 p-4 xl:col-span-3" aria-labelledby="providers-title">
@@ -231,15 +240,7 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
     </div>
 
     <form class="panel sticky bottom-0 mt-auto flex items-center gap-2 p-2" @submit.prevent="ask(command)">
-      <button
-        type="button"
-        disabled
-        class="rounded-full border border-surface-line p-2.5 text-slate-500"
-        :title="t('dashboard.voiceSoon')"
-        :aria-label="t('dashboard.voiceSoon')"
-      >
-        <NavIcon name="mic" />
-      </button>
+      <MicButton :disabled="chat.busy" @text="ask" />
       <input
         v-model="command"
         class="min-w-0 flex-1 bg-transparent px-2 py-2 outline-none placeholder:text-slate-500"
@@ -256,5 +257,13 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
         <NavIcon name="send" />
       </button>
     </form>
+
+    <StatDetail
+      v-if="openStat"
+      :stat="openStat"
+      :report="health.report"
+      :samples="health.samples"
+      @close="openStat = null"
+    />
   </div>
 </template>

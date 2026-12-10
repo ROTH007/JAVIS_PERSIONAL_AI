@@ -6,6 +6,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from archon.container import build_services
 from archon.settings import load_settings
 
 
@@ -83,3 +84,17 @@ def test_local_provider_must_stay_on_this_machine(
     monkeypatch.setenv("ARCHON_CONFIG_DIR", str(config_dir))
     with pytest.raises(ValidationError, match="loopback"):
         load_settings(env_file=None)
+
+
+def test_assistant_name_comes_from_one_config_file(
+    config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert load_settings(env_file=None).app.name == "JAVIS"
+    (config_dir / "app.yaml").write_text("name: Friday\n", encoding="utf-8")
+    monkeypatch.setenv("ARCHON_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ARCHON_PROVIDER_OVERRIDE", "fake")
+    monkeypatch.setenv("ARCHON_HISTORY", "memory")
+    monkeypatch.setenv("ARCHON_KNOWLEDGE_STORE", "memory")
+    services = build_services(load_settings(env_file=None))
+    ctx = services.pipeline.run("hello")
+    assert ctx.messages[0].content.startswith("You are Friday,")

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as text } from '../i18n'
 import { computed, onMounted, ref } from 'vue'
 import TrustBadge from '../components/TrustBadge.vue'
 import KnowledgeDetailPanel from '../components/KnowledgeDetailPanel.vue'
@@ -52,8 +53,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 
       <header class="border-b border-surface-line px-8 pt-6">
         <h1 class="page-title">Knowledge Base</h1>
         <p class="mt-1 text-sm text-slate-400">
-          What ARCHON knows, where it came from, and how far to trust it. Only Trusted and User-provided
-          knowledge reaches the chat; Restricted never does.
+          {{ text('knowledge.intro') }}
         </p>
         <nav class="mt-4 flex gap-6 text-sm">
           <button
@@ -144,7 +144,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 
           </thead>
           <tbody>
             <tr v-if="!store.items.length">
-              <td colspan="6" class="py-6 text-slate-400">Nothing here yet. Add something ARCHON should know.</td>
+              <td colspan="6" class="py-6 text-slate-400">{{ text('knowledge.empty') }}</td>
             </tr>
             <tr
               v-for="i in store.items"
@@ -192,7 +192,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 
       <div v-else class="flex-1 overflow-y-auto px-8 py-5">
         <form class="max-w-2xl space-y-3" data-test="kb-add" @submit.prevent="submitDraft">
           <input v-model="draft.title" placeholder="Title" required class="w-full rounded-md border border-surface-line bg-surface px-3 py-2 outline-none focus:border-accent" />
-          <textarea v-model="draft.content" rows="8" required placeholder="What should ARCHON know?" class="w-full rounded-md border border-surface-line bg-surface px-3 py-2 outline-none focus:border-accent" />
+          <textarea v-model="draft.content" rows="8" required :placeholder="text('knowledge.contentPlaceholder')" class="w-full rounded-md border border-surface-line bg-surface px-3 py-2 outline-none focus:border-accent" />
           <div class="flex flex-wrap items-center gap-4 text-sm">
             <label class="flex items-center gap-2 text-slate-400">
               Category

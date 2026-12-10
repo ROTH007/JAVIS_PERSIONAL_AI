@@ -30,7 +30,7 @@ class FakeProvider:
         if self._replies:
             return self._replies[0]
         last = next((m.content for m in reversed(messages) if m.role == "user"), "")
-        return f"This is a scripted ARCHON reply. You said: {last}"
+        return f"This is a scripted reply. You said: {last}"
 
     def chat(
         self,
@@ -59,9 +59,18 @@ class FakeProvider:
         )
 
     def stream(
-        self, messages: list[Message], *, model: str, options: dict[str, Any] | None = None
-    ) -> Iterator[str]:
-        for i, word in enumerate(self.chat(messages, model=model).text.split(" ")):
+        self,
+        messages: list[Message],
+        *,
+        model: str,
+        tools: list[dict[str, Any]] | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> Iterator[str | ToolProposal]:
+        result = self.chat(messages, model=model, tools=tools)
+        if tools and result.tool_proposals:
+            yield from result.tool_proposals
+            return
+        for i, word in enumerate(result.text.split(" ")):
             yield word if i == 0 else f" {word}"
 
     def health(self) -> HealthStatus:

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
+import MicButton from '../components/MicButton.vue'
+import NavIcon from '../components/NavIcon.vue'
 import { t } from '../i18n'
 import { useChatStore } from '../stores/chat'
+import { useVoiceStore } from '../stores/voice'
 
 const chat = useChatStore()
+const voice = useVoiceStore()
 const draft = ref('')
 onMounted(chat.load)
 
@@ -85,13 +89,29 @@ function submit() {
     <p v-if="chat.error" role="alert" class="text-sm text-red-400">
       {{ t('chat.error') }} {{ chat.error }}
     </p>
-    <form class="flex gap-2" @submit.prevent="submit">
+    <p v-if="voice.error" role="alert" class="text-sm text-amber-400">
+      {{ t('voice.speakFailed') }} {{ voice.error }}
+    </p>
+    <form class="flex items-center gap-2" @submit.prevent="submit">
+      <MicButton :disabled="chat.busy" @text="chat.send" />
       <input
         v-model="draft"
         :placeholder="t('chat.placeholder')"
         :aria-label="t('chat.placeholder')"
-        class="flex-1 rounded-lg border border-surface-line bg-surface-raised px-3 py-2 outline-none focus:border-accent"
+        class="min-w-0 flex-1 rounded-lg border border-surface-line bg-surface-raised px-3 py-2 outline-none focus:border-accent"
       />
+      <button
+        type="button"
+        class="rounded-full border border-surface-line p-2.5 hover:bg-surface-raised"
+        :class="voice.muted ? 'text-slate-500' : 'text-accent'"
+        :title="voice.muted ? t('voice.unmute') : t('voice.mute')"
+        :aria-label="t('voice.mute')"
+        :aria-pressed="voice.muted"
+        data-testid="mute"
+        @click="voice.toggleMute"
+      >
+        <NavIcon :name="voice.muted ? 'speakerOff' : 'speaker'" />
+      </button>
       <button
         type="submit"
         :disabled="chat.busy || !draft.trim()"

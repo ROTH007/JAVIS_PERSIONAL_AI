@@ -1,70 +1,51 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { t } from '../../i18n'
+import HudRing from '../hud/HudRing.vue'
 
-defineProps<{ state: 'online' | 'limited' | 'offline'; model: string | null }>()
+const props = defineProps<{
+  state: 'online' | 'limited' | 'offline'
+  model: string | null
+  /** System load shown on the core's band (CPU %), or null to idle. */
+  load?: number | null
+  /** False pauses the ring's animation (a pop-up covers it). */
+  active?: boolean
+}>()
 
-// A fixed constellation inside a brain outline: [x, y].
-const nodes: [number, number][] = [
-  [112, 118], [128, 88], [152, 66], [184, 52], [218, 50], [250, 62], [276, 84], [290, 112],
-  [286, 142], [264, 164], [234, 170], [214, 192], [196, 168], [164, 166], [134, 154], [116, 140],
-  [146, 106], [172, 86], [204, 80], [236, 90], [258, 114], [252, 140], [224, 134], [196, 114],
-  [168, 128], [150, 146], [198, 144], [228, 112],
-]
-const links = nodes.flatMap(([x1, y1], i) =>
-  nodes
-    .slice(i + 1)
-    .filter(([x2, y2]) => Math.hypot(x2 - x1, y2 - y1) < 42)
-    .map(([x2, y2]) => ({ x1, y1, x2, y2 })),
-)
+/** The assistant's name, spelled out HUD style: JAVIS -> J.A.V.I.S. */
+const callsign = computed(() => `${t('app.name').toUpperCase().split('').join('.')}.`)
+
+const COLORS = { online: '#38bdf8', limited: '#fbbf24', offline: '#f87171' } as const
+const color = computed(() => COLORS[props.state])
 </script>
 
 <template>
   <section class="panel relative flex h-full min-h-72 flex-col items-center overflow-hidden p-4">
-    <h1 class="text-2xl font-bold uppercase tracking-[0.35em] text-sky-100">
-      {{ t('dashboard.core') }}
-    </h1>
-    <svg viewBox="0 0 400 260" class="core w-full max-w-xl flex-1" role="img" :aria-label="t('dashboard.core')">
-      <defs>
-        <radialGradient id="halo">
-          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45" />
-          <stop offset="70%" stop-color="#4f46e5" stop-opacity="0.08" />
-          <stop offset="100%" stop-color="#4f46e5" stop-opacity="0" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="200" cy="115" rx="150" ry="115" fill="url(#halo)" />
-      <g fill="none" stroke="#38bdf8">
-        <ellipse class="ring" cx="200" cy="228" rx="130" ry="20" stroke-opacity="0.55" stroke-dasharray="14 8" />
-        <ellipse class="ring reverse" cx="200" cy="228" rx="96" ry="14" stroke-opacity="0.8" stroke-dasharray="4 6" />
-        <ellipse cx="200" cy="228" rx="52" ry="7" stroke-width="2" />
-      </g>
-      <g class="brain">
-        <path
-          d="M104 122C98 92 128 60 160 58C176 36 232 32 256 54C292 60 308 98 298 122C310 150 282 178 250 174C240 196 214 204 204 196L194 178C168 184 136 176 130 160C108 158 100 140 104 122Z"
-          fill="#1d4ed8"
-          fill-opacity="0.12"
-          stroke="#7dd3fc"
-          stroke-width="1.8"
-        />
-        <path
-          d="M200 46C186 70 214 84 198 108S214 142 196 178M130 160C152 140 178 150 186 128M256 54C238 74 262 94 284 90M250 174C240 154 258 140 288 138M160 58C158 80 134 84 128 104"
-          fill="none"
-          stroke="#38bdf8"
-          stroke-opacity="0.55"
-        />
-        <line v-for="(l, i) in links" :key="i" v-bind="l" stroke="#818cf8" stroke-opacity="0.35" />
-        <circle
-          v-for="([x, y], i) in nodes"
-          :key="i"
-          :cx="x"
-          :cy="y"
-          r="2.4"
-          fill="#bae6fd"
-          class="node"
-          :style="{ animationDelay: `${(i % 9) * 0.35}s` }"
-        />
-      </g>
-    </svg>
-    <p class="flex items-center gap-2 text-sm uppercase tracking-widest" data-testid="core-state">
+    <h1 class="sr-only">{{ t('dashboard.core') }}</h1>
+    <div class="grid-bg pointer-events-none absolute inset-0" aria-hidden="true" />
+    <div class="relative w-full max-w-md flex-1">
+      <HudRing
+        :value="load ?? null"
+        :color="color"
+        :active="active !== false"
+        :label="t('dashboard.coreLoad', { n: load === null || load === undefined ? '—' : String(Math.round(load)) })"
+      >
+        <!-- Sized to the ring (cqw) so the name always fits inside the inner circle. -->
+        <p class="callsign font-bold tracking-[0.12em] text-sky-50" data-testid="callsign">
+          {{ callsign }}
+        </p>
+        <p class="sub mt-1 uppercase tracking-[0.25em] text-sky-300/80">{{ t('dashboard.core') }}</p>
+        <p class="sub mt-0.5 text-sky-200/70" data-testid="core-load">
+          {{
+            load === null || load === undefined
+              ? t('dashboard.coreLoadNone')
+              : t('dashboard.coreLoad', { n: String(Math.round(load)) })
+          }}
+        </p>
+      </HudRing>
+    </div>
+    <p class="relative flex items-center gap-2 text-sm uppercase tracking-widest" data-testid="core-state">
       <span
         class="size-2 rounded-full"
         :class="{
@@ -75,46 +56,26 @@ const links = nodes.flatMap(([x1, y1], i) =>
       />
       {{ t(`dashboard.state.${state}`) }}
     </p>
-    <p class="text-xs text-slate-500">{{ model ?? t('dashboard.noModel') }}</p>
+    <p class="relative text-xs text-slate-500">{{ model ?? t('dashboard.noModel') }}</p>
   </section>
 </template>
 
 <style scoped>
-.core {
-  filter: drop-shadow(0 0 10px rgb(56 189 248 / 0.45));
+.callsign {
+  font-size: 3.7cqw;
+  text-shadow:
+    0 0 8px rgb(125 211 252 / 0.9),
+    0 0 22px rgb(56 189 248 / 0.6);
 }
-.node {
-  animation: pulse 3s ease-in-out infinite;
+.sub {
+  font-size: max(9px, 1.8cqw);
 }
-.ring {
-  animation: spin 12s linear infinite;
-}
-.ring.reverse {
-  animation-direction: reverse;
-}
-.brain {
-  animation: float 6s ease-in-out infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.25;
-  }
-}
-@keyframes spin {
-  to {
-    stroke-dashoffset: -220;
-  }
-}
-@keyframes float {
-  50% {
-    transform: translateY(-5px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .node,
-  .ring,
-  .brain {
-    animation: none;
-  }
+/* Faint blueprint grid behind the ring. */
+.grid-bg {
+  background-image:
+    linear-gradient(rgb(56 189 248 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(56 189 248 / 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(circle at center, black 30%, transparent 75%);
 }
 </style>
