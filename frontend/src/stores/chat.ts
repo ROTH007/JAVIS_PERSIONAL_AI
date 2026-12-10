@@ -92,17 +92,19 @@ export const useChatStore = defineStore('chat', () => {
       const task = await api.startChat(content, currentId.value)
       select(task.conversation_id)
       const index = messages.value.push({ role: 'assistant', content: '' }) - 1
+      const speech = voice.startReply()
       try {
         await streamReply(
           task.task_id,
           (token) => {
             messages.value[index]!.content += token
+            speech.push(token)
           },
           (sources) => {
             messages.value[index]!.sources = sources
           },
         )
-        void voice.speak(messages.value[index]!.content)
+        void speech.end()
       } finally {
         if (!messages.value[index]!.content) messages.value.splice(index, 1)
       }

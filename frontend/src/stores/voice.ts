@@ -2,8 +2,11 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { api } from '../services/api'
+import { takePieces } from '../voice/split'
 
 const MUTED_KEY = 'archon.muted'
+/** Longer replies are cut off aloud: the rest is there to read. */
+const MAX_SPOKEN_CHARS = 2000
 
 /** Spoken replies. One at a time: starting or muting cuts off whatever is playing. */
 export const useVoiceStore = defineStore('voice', () => {
@@ -37,31 +40,67 @@ export const useVoiceStore = defineStore('voice', () => {
     })
   }
 
-  /** Speaks piece by piece, making the next piece while the current one plays. */
-  async function speak(text: string) {
+  /**
+   * Speaks a reply while it is still being written: `push` each token, then `end`.
+   * Audio is made one piece at a time, ahead of what is playing.
+   */
+  function startReply() {
     stop()
-    if (muted.value || !text.trim()) return
     const mine = turn
     error.value = null
-    try {
-      const { parts } = await api.speechParts(text)
-      const make = (part: string | undefined) => {
-        const audio = part && mine === turn ? api.speak(part) : null
-        audio?.catch(() => {}) // reported when its turn comes
-        return audio
+    let buffer = ''
+    let said = 0
+    let started = false
+    let over = muted.value
+    let making: Promise<unknown> = Promise.resolve()
+    let playing: Promise<void> = Promise.resolve()
+
+    function say(piece: string) {
+      if (over) return
+      said += piece.length
+      if (said > MAX_SPOKEN_CHARS) {
+        piece = 'The rest is on screen.'
+        over = true
       }
-      let next = make(parts[0])
-      for (let i = 0; next; i += 1) {
-        const audio = await next
-        // Muted, or something newer started, while the audio was being made.
-        if (mine !== turn) return
-        next = make(parts[i + 1])
-        if (audio) await play(audio)
-        if (mine !== turn) return
-      }
-    } catch (e) {
-      if (mine === turn) error.value = e instanceof Error ? e.message : String(e)
+      const audio = making.then(() => (mine === turn ? api.speak(piece) : null))
+      making = audio.catch(() => null)
+      playing = playing
+        .then(async () => {
+          const clip = await audio
+          // Muted, or something newer started, while the audio was being made.
+          if (clip && mine === turn) await play(clip)
+        })
+        .catch((e) => {
+          over = true
+          if (mine === turn) error.value = e instanceof Error ? e.message : String(e)
+        })
     }
+
+    function take(final: boolean) {
+      if (mine !== turn) return
+      const [pieces, rest] = takePieces(buffer, !started, final)
+      buffer = rest
+      started ||= pieces.length > 0
+      pieces.forEach(say)
+    }
+
+    return {
+      push(token: string) {
+        buffer += token
+        take(false)
+      },
+      /** Resolves when everything has been spoken, or the speech was stopped. */
+      end(): Promise<void> {
+        take(true)
+        return playing
+      },
+    }
+  }
+
+  function speak(text: string): Promise<void> {
+    const reply = startReply()
+    reply.push(text)
+    return reply.end()
   }
 
   function toggleMute() {
@@ -70,5 +109,5 @@ export const useVoiceStore = defineStore('voice', () => {
     if (muted.value) stop()
   }
 
-  return { muted, error, speak, stop, toggleMute }
+  return { muted, error, startReply, speak, stop, toggleMute }
 })

@@ -2,6 +2,7 @@
 # scripts/download_voice_models.py and restart the backend.
 tts:
   engine: kokoro             # kokoro or piper
+  preload: true              # load the voice at startup (about 450 MB, even while muted)
   kokoro:
     voice: bm_daniel         # British male; bm_george, bm_fable, bm_lewis also installed
     speed: 0.95              # 0.5 to 2.0

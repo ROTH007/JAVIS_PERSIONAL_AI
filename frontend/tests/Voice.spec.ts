@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import MicButton from '../src/components/MicButton.vue'
 import { useVoiceStore } from '../src/stores/voice'
+import { takePieces } from '../src/voice/split'
 
 const stopTrack = vi.fn()
 const play = vi.fn(async () => {})
@@ -58,7 +59,6 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (url: string) => {
       calls.push(url)
-      if (url.endsWith('/parts')) return new Response(JSON.stringify({ parts: ['One.', 'Two.'] }))
       return url.endsWith('/transcribe')
         ? new Response(JSON.stringify({ text: ' Check my laptop. ' }))
         : new Response('wav')
@@ -112,7 +112,7 @@ describe('spoken replies', () => {
   it('stops between parts when muted mid-sentence', async () => {
     autoEnd = false
     const voice = useVoiceStore()
-    const speaking = voice.speak('Hello')
+    const speaking = voice.speak('One. Two.')
     await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
     voice.toggleMute()
     await speaking
@@ -122,16 +122,50 @@ describe('spoken replies', () => {
 
   it('plays a reply unless muted, and remembers the mute', async () => {
     const voice = useVoiceStore()
-    await voice.speak('Hello')
+    await voice.speak('One. Two.')
     expect(voice.error).toBeNull()
-    expect(play).toHaveBeenCalledTimes(2) // one per part
+    expect(play).toHaveBeenCalledTimes(2) // one per sentence
 
     voice.toggleMute()
     await voice.speak('Hello again')
     expect(play).toHaveBeenCalledTimes(2)
-    expect(calls).toHaveLength(3) // parts, then two clips; nothing while muted
+    expect(calls).toHaveLength(2) // two clips; nothing while muted
 
     setActivePinia(createPinia())
     expect(useVoiceStore().muted).toBe(true)
+  })
+  it('starts speaking before the reply is complete', async () => {
+    const reply = useVoiceStore().startReply()
+    for (const token of ['Good ', 'evening. ', 'Your lap']) reply.push(token)
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
+    reply.push('top is fine.')
+    await reply.end()
+    expect(play).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('cutting a reply into pieces', () => {
+  const all = (text: string) => takePieces(text, true, true)[0]
+
+  it('cuts at sentences and lines, keeping the unfinished tail', () => {
+    expect(takePieces('One. Two! Thr', false)).toEqual([['One.', 'Two!'], ' Thr'])
+    expect(all('1. Close tabs\n2. Empty the bin')).toEqual(['1. Close tabs', '2. Empty the bin'])
+    expect(all('Use a tool, e.g. a profiler. Done.')).toEqual(['Use a tool, e.g. a profiler.', 'Done.'])
+    expect(all('It is 3.5 GB. Fine.')).toEqual(['It is 3.5 GB.', 'Fine.'])
+  })
+
+  it('lets only the opening piece stop at a comma', () => {
+    const text = 'In Phnom Penh right now: light drizzle, and warm. Later it clears, as usual.'
+    expect(all(text)).toEqual([
+      'In Phnom Penh right now: light drizzle,',
+      'and warm.',
+      'Later it clears, as usual.',
+    ])
+  })
+
+  it('never cuts inside a code block, and breaks very long runs', () => {
+    expect(takePieces('Run this:\n```\na. b\n', false)).toEqual([['Run this:'], '```\na. b\n'])
+    expect(all('Run:\n```\na. b\n```\nDone.')).toEqual(['Run:', '```\na. b\n```', 'Done.'])
+    expect(all('word '.repeat(120)).every((piece) => piece.length <= 220)).toBe(true)
   })
 })

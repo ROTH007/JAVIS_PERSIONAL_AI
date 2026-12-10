@@ -287,6 +287,10 @@ class KnowledgeService:
         limit = self.config.retrieval.context_limit
         if limit == 0:
             return []
+        # Nothing to find: do not load the embedding model, which costs time and over 1 GB.
+        usable = KnowledgeFilters(include_restricted=False, trust=list(ANSWER_STATUSES))
+        if not self.repo.list_items(usable, limit=1):
+            return []
         return self.search(query, KnowledgeFilters(include_restricted=False), limit=limit)
 
     # --- helpers -----------------------------------------------------------------------------

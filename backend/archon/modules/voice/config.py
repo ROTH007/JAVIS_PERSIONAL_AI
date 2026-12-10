@@ -23,6 +23,7 @@ class PiperConfig(_Strict):
 
 class TtsConfig(_Strict):
     engine: Literal["kokoro", "piper"] = "kokoro"
+    preload: bool = True  # load the voice at startup, so the first reply does not wait
     kokoro: KokoroConfig
     piper: PiperConfig
 

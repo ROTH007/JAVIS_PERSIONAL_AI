@@ -17,7 +17,7 @@ from archon.adapters.speech.whisper import WhisperTranscriber
 from archon.api.deps import EXTENSION_KEY
 from archon.core.contracts.errors import InvalidAudio, SpeechUnavailable
 from archon.modules.intent.service import IntentService
-from archon.modules.voice import MAX_SPOKEN_CHARS, PART_CHARS, speakable, speech_parts
+from archon.modules.voice import MAX_SPOKEN_CHARS, speakable
 
 
 class StubSpeech:
@@ -136,22 +136,6 @@ def test_piper_uses_the_configured_speaker(
     assert used == [expected]
     with pytest.raises(SpeechUnavailable, match="no speaker 'nobody'"):
         PiperSpeech(model, "nobody").synthesize("hi")
-
-
-def test_reply_is_cut_into_parts_that_start_quickly(client: FlaskClient) -> None:
-    text = "Certainly. " + "This is another sentence of the reply. " * 12
-    parts = client.post("/api/v1/voice/parts", json={"text": text}).get_json()["parts"]
-    assert parts[0] == "Certainly."
-    assert len(parts) > 2 and all(len(p) <= PART_CHARS for p in parts)
-    assert " ".join(parts) == speakable(text)
-
-
-def test_very_long_sentences_are_split_and_nothing_is_lost() -> None:
-    text = "word, " * 100 + "x" * 500
-    parts = speech_parts(text)
-    assert all(len(p) <= PART_CHARS for p in parts)
-    assert "".join(parts).replace(" ", "") == speakable(text).replace(" ", "")
-    assert speech_parts("**") == []
 
 
 class FakeKokoro:

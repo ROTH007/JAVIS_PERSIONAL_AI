@@ -218,7 +218,6 @@ export const api = {
     request<{ messages: ChatMessage[] }>('GET', `/conversations/${encodeURIComponent(id)}`),
   deleteConversation: (id: string) =>
     request<void>('DELETE', `/conversations/${encodeURIComponent(id)}`),
-  speechParts: (text: string) => request<{ parts: string[] }>('POST', '/voice/parts', { text }),
   /** A WAV of the text being spoken, or null if there is nothing to say. */
   async speak(text: string): Promise<Blob | null> {
     const response = await fetch(`${BASE}/voice/speak`, {

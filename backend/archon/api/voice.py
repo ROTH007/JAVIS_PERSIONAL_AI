@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from archon.api.deps import services
 from archon.core.contracts.errors import InvalidAudio, SpeechUnavailable
-from archon.modules.voice import speakable, speech_parts
+from archon.modules.voice import speakable
 
 bp = Blueprint("voice", __name__, url_prefix="/voice")
 
@@ -19,12 +19,6 @@ def _requested_text() -> str:
         return SpeakRequest.model_validate(request.get_json(silent=True)).text
     except ValidationError:
         abort(400, 'body must be JSON: {"text": "..."}')
-
-
-@bp.post("/parts")
-def parts() -> Response:
-    """The reply as short pieces to pass to /speak one at a time."""
-    return jsonify(parts=speech_parts(_requested_text()))
 
 
 @bp.post("/speak")

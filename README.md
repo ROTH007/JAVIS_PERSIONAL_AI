@@ -100,8 +100,8 @@ backend\.venv\Scripts\python.exe scripts\download_voice_models.py
 - **Talk:** on the Chat page, hold the mic button (or focus it and hold Space), speak, release.
   faster-whisper turns the recording into text on this machine, and it is sent like a typed
   message, so "check my laptop" works by voice too. English only.
-- **Listen:** replies are read aloud with Kokoro (voice `bm_daniel`), a sentence at a time so
-  speech starts early. If Kokoro cannot run, Piper is used. The speaker button on the Chat page
+- **Listen:** replies are read aloud with Kokoro (voice `bm_daniel`), a sentence at a time while
+  the model is still writing. If Kokoro cannot run, Piper is used. The speaker button on the Chat page
   mutes it.
 
 Audio is never saved or sent anywhere. Voice and speech model are set in `config/voice.yaml`.

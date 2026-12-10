@@ -64,6 +64,15 @@ _TIME_PATTERNS = tuple(
 )
 
 
+# Loose on purpose: it only decides whether the model is offered the clock tool.
+_ABOUT_TIME = re.compile(
+    r"\b(?:time|date|day|days|today|tonight|tomorrow|yesterday|week|weekend|month|year|hour|hours|"
+    r"minute|minutes|noon|midnight|o'clock|clock|late|early|ago|until|till|how long|when|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|christmas|new year|birthday)\b",
+    re.IGNORECASE,
+)
+
+
 class IntentService:
     """Decides what kind of request this is."""
 
@@ -79,3 +88,7 @@ class IntentService:
             if any(p.search(text) for p in patterns):
                 return intent
         return "chat"
+
+    def mentions_time(self, text: str) -> bool:
+        """Might answering this need the clock?"""
+        return bool(_ABOUT_TIME.search(text))
