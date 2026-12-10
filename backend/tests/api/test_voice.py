@@ -3,17 +3,21 @@ import wave
 from pathlib import Path
 from types import SimpleNamespace
 
+import kokoro_onnx
+import numpy as np
 import piper_tts
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 
+from archon.adapters.speech.fallback import FallbackSpeech
+from archon.adapters.speech.kokoro_voice import KokoroSpeech
 from archon.adapters.speech.piper_voice import PiperSpeech
 from archon.adapters.speech.whisper import WhisperTranscriber
 from archon.api.deps import EXTENSION_KEY
 from archon.core.contracts.errors import InvalidAudio, SpeechUnavailable
 from archon.modules.intent.service import IntentService
-from archon.modules.voice import MAX_SPOKEN_CHARS, speakable
+from archon.modules.voice import MAX_SPOKEN_CHARS, PART_CHARS, speakable, speech_parts
 
 
 class StubSpeech:
@@ -132,3 +136,57 @@ def test_piper_uses_the_configured_speaker(
     assert used == [expected]
     with pytest.raises(SpeechUnavailable, match="no speaker 'nobody'"):
         PiperSpeech(model, "nobody").synthesize("hi")
+
+
+def test_reply_is_cut_into_parts_that_start_quickly(client: FlaskClient) -> None:
+    text = "Certainly. " + "This is another sentence of the reply. " * 12
+    parts = client.post("/api/v1/voice/parts", json={"text": text}).get_json()["parts"]
+    assert parts[0] == "Certainly."
+    assert len(parts) > 2 and all(len(p) <= PART_CHARS for p in parts)
+    assert " ".join(parts) == speakable(text)
+
+
+def test_very_long_sentences_are_split_and_nothing_is_lost() -> None:
+    text = "word, " * 100 + "x" * 500
+    parts = speech_parts(text)
+    assert all(len(p) <= PART_CHARS for p in parts)
+    assert "".join(parts).replace(" ", "") == speakable(text).replace(" ", "")
+    assert speech_parts("**") == []
+
+
+class FakeKokoro:
+    def __init__(self, model: str, voices: str) -> None:
+        self.calls: list[tuple[str, str, float, str]] = []
+
+    def get_voices(self) -> list[str]:
+        return ["bm_daniel"]
+
+    def create(self, text: str, *, voice: str, speed: float, lang: str) -> tuple[np.ndarray, int]:
+        self.calls.append((text, voice, speed, lang))
+        return np.array([0.0, 0.5, 2.0], dtype=np.float32), 24000
+
+
+def test_kokoro_makes_a_wav_in_the_british_voice(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(kokoro_onnx, "Kokoro", FakeKokoro)
+    for name in ("kokoro-v1.0.onnx", "voices-v1.0.bin"):
+        (tmp_path / name).touch()
+    speech = KokoroSpeech(tmp_path, voice="bm_daniel", speed=0.95)
+    with wave.open(io.BytesIO(speech.synthesize("hi"))) as audio:
+        assert (audio.getframerate(), audio.getnframes()) == (
+            24000,
+            3 + 6000,
+        )  # with the closing pause
+    assert speech._model.calls == [("hi", "bm_daniel", 0.95, "en-gb")]
+    with pytest.raises(SpeechUnavailable, match="no voice 'bm_nobody'"):
+        KokoroSpeech(tmp_path, voice="bm_nobody", speed=1.0).synthesize("hi")
+
+
+def test_backup_voice_speaks_when_kokoro_is_missing(tmp_path: Path) -> None:
+    backup = StubSpeech()
+    missing = KokoroSpeech(tmp_path, voice="bm_daniel", speed=1.0)
+    assert FallbackSpeech(missing, backup).synthesize("hi") == b"RIFFfake"
+    assert backup.said == ["hi"]
+    with pytest.raises(SpeechUnavailable, match="not downloaded"):
+        FallbackSpeech(missing, PiperSpeech(tmp_path / "none.onnx")).synthesize("hi")

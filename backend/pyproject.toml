@@ -11,6 +11,8 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "flask>=3.1.3",
     "httpx>=0.29.0",
+    "kokoro-onnx>=0.6.1",
+    "numpy>=2.5.5",
     "ollama>=0.6.5",
     "pgvector>=0.5.1",
     "piper-tts>=1.9.0",
@@ -93,7 +95,7 @@ forbidden_modules = ["archon.settings"]
 name = "Vendor SDKs and database drivers stay in adapters"
 type = "forbidden"
 source_modules = ["archon.api", "archon.core", "archon.modules"]
-forbidden_modules = ["ollama", "anthropic", "faster_whisper", "piper_tts", "psutil", "ctypes", "sqlalchemy", "psycopg", "subprocess"]
+forbidden_modules = ["ollama", "anthropic", "faster_whisper", "kokoro_onnx", "piper_tts", "psutil", "ctypes", "sqlalchemy", "psycopg", "subprocess"]
 
 [[tool.importlinter.contracts]]
 name = "Modules are independent of each other"

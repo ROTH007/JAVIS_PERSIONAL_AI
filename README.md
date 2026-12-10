@@ -91,7 +91,7 @@ while the tab is visible. The GPU reading is shown as unavailable: it is not bui
 
 ## Voice
 
-Download the speech models once (about 200 MB, needs internet):
+Download the speech models once (about 560 MB, needs internet):
 
 ```powershell
 backend\.venv\Scripts\python.exe scripts\download_voice_models.py
@@ -100,12 +100,15 @@ backend\.venv\Scripts\python.exe scripts\download_voice_models.py
 - **Talk:** on the Chat page, hold the mic button (or focus it and hold Space), speak, release.
   faster-whisper turns the recording into text on this machine, and it is sent like a typed
   message, so "check my laptop" works by voice too. English only.
-- **Listen:** replies are read aloud with Piper. The speaker button on the Chat page mutes it.
+- **Listen:** replies are read aloud with Kokoro (voice `bm_daniel`), a sentence at a time so
+  speech starts early. If Kokoro cannot run, Piper is used. The speaker button on the Chat page
+  mutes it.
 
 Audio is never saved or sent anywhere. Voice and speech model are set in `config/voice.yaml`.
-Licences: Piper is GPL-3.0; the default voice (`en_GB-semaine-medium`, speaker `obadiah`) is
-trained on [SEMAINE](https://github.com/marytts/dfki-semaine-data) data, CC BY-NC-SA 4.0, so it is
-for non-commercial use only.
+Licences: the [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) model is Apache 2.0 and
+`kokoro-onnx` is MIT; it relies on eSpeak NG, which is GPL-3.0, as is Piper. The Piper backup voice
+(`en_GB-semaine-medium`, speaker `obadiah`) is trained on
+[SEMAINE](https://github.com/marytts/dfki-semaine-data) data, CC BY-NC-SA 4.0 (non-commercial).
 
 ## Time and weather
 

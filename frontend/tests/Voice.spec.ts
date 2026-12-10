@@ -24,8 +24,14 @@ class FakeRecorder {
   }
 }
 
+let autoEnd = true
+
 class FakeAudio {
-  play = play
+  onended: (() => void) | null = null
+  play = async () => {
+    await play()
+    if (autoEnd) queueMicrotask(() => this.onended?.())
+  }
   pause = vi.fn()
 }
 
@@ -36,6 +42,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   calls.length = 0
   now = 1000
+  autoEnd = true
   stopTrack.mockClear()
   play.mockClear()
   vi.spyOn(Date, 'now').mockImplementation(() => now)
@@ -51,6 +58,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (url: string) => {
       calls.push(url)
+      if (url.endsWith('/parts')) return new Response(JSON.stringify({ parts: ['One.', 'Two.'] }))
       return url.endsWith('/transcribe')
         ? new Response(JSON.stringify({ text: ' Check my laptop. ' }))
         : new Response('wav')
@@ -101,16 +109,27 @@ describe('push to talk', () => {
 })
 
 describe('spoken replies', () => {
+  it('stops between parts when muted mid-sentence', async () => {
+    autoEnd = false
+    const voice = useVoiceStore()
+    const speaking = voice.speak('Hello')
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
+    voice.toggleMute()
+    await speaking
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(voice.error).toBeNull()
+  })
+
   it('plays a reply unless muted, and remembers the mute', async () => {
     const voice = useVoiceStore()
     await voice.speak('Hello')
     expect(voice.error).toBeNull()
-    expect(play).toHaveBeenCalledTimes(1)
+    expect(play).toHaveBeenCalledTimes(2) // one per part
 
     voice.toggleMute()
     await voice.speak('Hello again')
-    expect(play).toHaveBeenCalledTimes(1)
-    expect(calls).toHaveLength(1)
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(calls).toHaveLength(3) // parts, then two clips; nothing while muted
 
     setActivePinia(createPinia())
     expect(useVoiceStore().muted).toBe(true)

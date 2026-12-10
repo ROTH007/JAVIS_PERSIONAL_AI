@@ -9,11 +9,22 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class TtsConfig(_Strict):
+class KokoroConfig(_Strict):
+    voice: str = Field(pattern=r"^[ab][fm]_[a-z]+$")  # English voices only
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+
+
+class PiperConfig(_Strict):
     # Becomes a file name, so no path characters.
     voice: str = Field(pattern=r"^[A-Za-z]{2}_[A-Z]{2}-[A-Za-z0-9_]+-[a-z_]+$")
     # Which speaker, for voices that hold several. None means the first.
     speaker: str | None = None
+
+
+class TtsConfig(_Strict):
+    engine: Literal["kokoro", "piper"] = "kokoro"
+    kokoro: KokoroConfig
+    piper: PiperConfig
 
 
 class SttConfig(_Strict):
