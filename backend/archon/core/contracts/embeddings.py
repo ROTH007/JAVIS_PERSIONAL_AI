@@ -1,6 +1,4 @@
-"""Embedding provider contract. Shared by the Knowledge Base and Memory, nothing else."""
-
-from __future__ import annotations
+"""Embedding provider contract: the only thing Knowledge and Memory share."""
 
 from typing import Protocol, runtime_checkable
 

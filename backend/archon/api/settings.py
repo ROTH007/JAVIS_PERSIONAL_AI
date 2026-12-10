@@ -1,46 +1,56 @@
-"""Settings endpoints. The Claude key is write-only: it can be set, never read back."""
-
-from __future__ import annotations
+"""Application settings. Secrets are write-only: they go in and never come back out."""
 
 from flask import Blueprint, Response, abort, jsonify, request
-from pydantic import BaseModel, Field, SecretStr, ValidationError
 
-from archon.api.deps import get_settings
+from archon.api.deps import services
+from archon.modules.ai_providers.secrets import CLOUD_KEY_ID, CLOUD_KEY_PROVIDER
 
 bp = Blueprint("settings", __name__, url_prefix="/settings")
+LANGUAGES = {"en"}
+
+
+def _view() -> Response:
+    svc = services()
+    entry = svc.settings.providers.providers.get(CLOUD_KEY_PROVIDER)
+    key_env = entry.api_key_env if entry else None
+    return jsonify(
+        environment=svc.settings.env.archon_env,
+        language=svc.preferences.get("language", "en"),
+        cloud_enabled=svc.settings.providers.cloud_enabled,
+        secrets=[
+            {
+                "id": CLOUD_KEY_ID,
+                "provider": CLOUD_KEY_PROVIDER,
+                "is_set": bool(key_env and svc.secrets.has(key_env)),
+            }
+        ],
+    )
 
 
 @bp.get("")
-def read_settings() -> Response:
-    return jsonify(get_settings().public_view())
-
-
-class SettingsUpdate(BaseModel):
-    cloud_enabled: bool | None = None
+def get_settings() -> Response:
+    return _view()
 
 
 @bp.put("")
-def update_settings() -> Response:
-    try:
-        update = SettingsUpdate.model_validate(request.get_json(silent=True) or {})
-    except ValidationError as exc:
-        abort(400, description=exc.errors(include_url=False, include_context=False))
-    settings = get_settings()
-    if update.cloud_enabled is not None:
-        settings.providers.cloud_enabled = update.cloud_enabled
-    return jsonify(settings.public_view())
+def put_settings() -> Response:
+    """Only the UI language is editable here; cloud_enabled lives in providers.yaml."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or set(body) != {"language"} or body["language"] not in LANGUAGES:
+        abort(400, "only 'language' can be changed (supported: en)")
+    services().preferences["language"] = body["language"]
+    return _view()
 
 
-class ClaudeKey(BaseModel):
-    api_key: SecretStr = Field(min_length=1)
-
-
-@bp.put("/secrets/claude-key")
-def set_claude_key() -> tuple[str, int]:
-    try:
-        body = ClaudeKey.model_validate(request.get_json(silent=True) or {})
-    except ValidationError:
-        abort(400, description="api_key is required")
-    # Phase 1: held in memory only. Later: encrypted at rest via the OS keyring.
-    get_settings().anthropic_api_key = body.api_key
+@bp.put(f"/secrets/{CLOUD_KEY_ID}")
+def put_cloud_key() -> tuple[str, int]:
+    svc = services()
+    body = request.get_json(silent=True)
+    value = body.get("value") if isinstance(body, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        abort(400, 'body must be JSON: {"value": "..."}')
+    entry = svc.settings.providers.providers.get(CLOUD_KEY_PROVIDER)
+    if entry is None or entry.api_key_env is None:
+        abort(404, "no cloud provider is configured")
+    svc.secrets.set(entry.api_key_env, value.strip())
     return "", 204

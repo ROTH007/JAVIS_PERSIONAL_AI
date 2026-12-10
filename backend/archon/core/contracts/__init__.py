@@ -1,1 +1,1 @@
-"""Contracts (ports). Everything else depends on these; these depend on nothing in ARCHON."""
+"""Interfaces (ports) and shared data models. Depends on nothing else in archon."""

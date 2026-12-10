@@ -1,23 +1,20 @@
-# ADR 0001: Ports and adapters with a single pipeline
+# ADR 0001: Ports and adapters
 
-- **Status:** Accepted (Phase 1)
-- **Date:** 2026-12-10
+**Status:** Accepted
 
 ## Context
 
-ARCHON must switch between a local model (Ollama) and a cloud model (Claude) without the rest
-of the code noticing, must be testable without a GPU or network, and must never let AI output
-reach the operating system without validation.
+ARCHON is local-first but may optionally use a cloud model, and will later act on the operating
+system. Model runtimes, providers and storage are expected to change; safety rules must not.
 
 ## Decision
 
-Core logic depends only on interfaces in `core/contracts`. Ollama, Claude, PostgreSQL and the OS
-are adapters wired in `container.py`. One `ArchonPipeline` orchestrates every request. Every
-contract has a fake (`FakeProvider`, `FakeEmbedder`) used by tests and offline development.
-import-linter contracts fail the build on a forbidden import.
+Core logic and modules depend only on protocols in `core/contracts`. Implementations live in
+`adapters/` and are wired in `container.py`. Import-linter enforces the direction in CI/tests.
 
 ## Consequences
 
-- Swapping or adding a provider is a new adapter plus config, with no change to modules.
-- Tests run in under a second with no external services.
-- Slightly more indirection than calling SDKs directly, accepted for testability and safety.
+- Tests and offline development run on fakes, with no model runtime installed.
+- Providers can be swapped by configuration.
+- A new adapter needs a branch in the adapter factory; modules stay untouched.
+- Some indirection: the API gets its collaborators through a `Services` object.

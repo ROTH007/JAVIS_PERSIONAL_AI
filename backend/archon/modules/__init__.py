@@ -1,1 +1,1 @@
-"""Capability modules. Each depends only on core.contracts (and settings), never on adapters."""
+"""Feature modules. Each depends on core.contracts only, never on each other."""

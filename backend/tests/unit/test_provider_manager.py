@@ -1,109 +1,145 @@
-from __future__ import annotations
-
 import pytest
 
+from archon.adapters.db.memory_conversations import InMemoryConversationRepository
 from archon.adapters.llm.fake_provider import FakeProvider
-from archon.core.contracts.errors import ProviderTimeout, ProviderUnavailable
-from archon.core.contracts.llm import Message
+from archon.core.contracts.errors import (
+    ProviderError,
+    ProviderTimeout,
+    ProviderUnavailable,
+    RateLimited,
+)
+from archon.core.contracts.llm import Message, ToolProposal
 from archon.core.events import EventBus
-from archon.core.pipeline import ArchonPipeline
-from archon.modules.ai_providers import ProviderManager, RouteStep
+from archon.core.pipeline import MAX_REMEMBERED_TASKS, STAGES, ArchonPipeline
+from archon.modules.ai_providers.config import ProvidersConfig
+from archon.modules.ai_providers.manager import ProviderManager
 
-MSGS = [Message(role="user", content="hello")]
-ROUTES = {"chat": [RouteStep("local", "main"), RouteStep("cloud", "fast")]}
+HI = [Message(role="user", content="hi")]
 
 
-def _manager(local: FakeProvider, cloud: FakeProvider, cloud_enabled: bool) -> ProviderManager:
-    return ProviderManager({"local": local, "cloud": cloud}, ROUTES, cloud_enabled=cloud_enabled)
+def _config(cloud_enabled: bool = False) -> ProvidersConfig:
+    return ProvidersConfig.model_validate(
+        {
+            "cloud_enabled": cloud_enabled,
+            "default_provider": "first",
+            "providers": {
+                "first": {"kind": "local"},
+                "second": {"kind": "local"},
+                "remote": {"kind": "cloud"},
+            },
+            "models": {n: {"main": f"{n}-model"} for n in ("first", "second", "remote")},
+            "embeddings": {"provider": "first", "model_role": "main", "dimensions": 4},
+            "routing": {
+                "chat": [["first", "main"], ["second", "main"]],
+                "reasoning": [["remote", "main"], ["second", "main"]],
+            },
+        }
+    )
+
+
+def _manager(
+    cloud_enabled: bool = False, has_key: bool = True, **errors: ProviderError
+) -> tuple[ProviderManager, dict[str, FakeProvider]]:
+    fakes = {n: FakeProvider(n, error=errors.get(n)) for n in ("first", "second", "remote")}
+    config = _config(cloud_enabled)
+    manager = ProviderManager(dict(fakes), config.routing, config, has_api_key=lambda _n: has_key)
+    return manager, fakes
 
 
 def test_first_choice_succeeds() -> None:
-    local = FakeProvider("local", replies=["from local"])
-    cloud = FakeProvider("cloud", kind="cloud")
-    result = _manager(local, cloud, True).chat("chat", MSGS)
-    assert result.text == "from local" and result.model == "main"
-    assert cloud.calls == []
+    manager, fakes = _manager()
+    result = manager.chat("chat", HI)
+    assert (result.provider, result.model) == ("first", "first-model")
+    assert not fakes["second"].calls
 
 
-def test_falls_back_when_first_is_unavailable() -> None:
-    local = FakeProvider("local", fail_with=ProviderUnavailable("down"))
-    cloud = FakeProvider("cloud", kind="cloud", replies=["from cloud"])
-    result = _manager(local, cloud, True).chat("chat", MSGS)
-    assert result.provider == "cloud" and result.model == "fast"
+@pytest.mark.parametrize("error", [ProviderUnavailable("down"), ProviderTimeout("slow")])
+def test_fallback_succeeds(error: ProviderError) -> None:
+    manager, fakes = _manager(first=error)
+    assert manager.chat("chat", HI).provider == "second"
+    assert len(fakes["first"].calls) == 1
 
 
-def test_falls_back_on_timeout() -> None:
-    local = FakeProvider("local", fail_with=ProviderTimeout("slow"))
-    cloud = FakeProvider("cloud", kind="cloud", replies=["ok"])
-    assert _manager(local, cloud, True).chat("chat", MSGS).provider == "cloud"
+def test_other_errors_do_not_fall_back() -> None:
+    manager, fakes = _manager(first=RateLimited("slow down"))
+    with pytest.raises(RateLimited):
+        manager.chat("chat", HI)
+    assert not fakes["second"].calls
 
 
-def test_cloud_skipped_when_disabled() -> None:
-    local = FakeProvider("local", fail_with=ProviderUnavailable("down"))
-    cloud = FakeProvider("cloud", kind="cloud")
-    with pytest.raises(ProviderUnavailable, match="all providers failed"):
-        _manager(local, cloud, False).chat("chat", MSGS)
-    assert cloud.calls == []
+def test_cloud_is_skipped_when_disabled() -> None:
+    manager, fakes = _manager(cloud_enabled=False)
+    assert manager.chat("reasoning", HI).provider == "second"
+    assert not fakes["remote"].calls
+    assert manager.check("remote").detail == "cloud is disabled"
 
 
-def test_all_fail_raises() -> None:
-    local = FakeProvider("local", fail_with=ProviderUnavailable("down"))
-    cloud = FakeProvider("cloud", kind="cloud", fail_with=ProviderUnavailable("also down"))
-    with pytest.raises(ProviderUnavailable, match="also down"):
-        _manager(local, cloud, True).chat("chat", MSGS)
+def test_cloud_is_skipped_without_a_key() -> None:
+    manager, fakes = _manager(cloud_enabled=True, has_key=False)
+    assert manager.chat("reasoning", HI).provider == "second"
+    assert not fakes["remote"].calls
 
 
-def test_cloud_flag_can_be_dynamic() -> None:
-    state = {"on": False}
-    local = FakeProvider("local", fail_with=ProviderUnavailable("down"))
-    cloud = FakeProvider("cloud", kind="cloud", replies=["ok"])
-    mgr = ProviderManager(
-        {"local": local, "cloud": cloud}, ROUTES, cloud_enabled=lambda: state["on"]
-    )
+def test_cloud_is_used_when_enabled_with_a_key() -> None:
+    manager, _ = _manager(cloud_enabled=True)
+    assert manager.chat("reasoning", HI).provider == "remote"
+
+
+@pytest.mark.parametrize("task", ["chat", "no-such-task"])
+def test_exhausted_route_raises(task: str) -> None:
+    manager, _ = _manager(first=ProviderUnavailable("x"), second=ProviderTimeout("y"))
     with pytest.raises(ProviderUnavailable):
-        mgr.chat("chat", MSGS)
-    state["on"] = True
-    assert mgr.chat("chat", MSGS).provider == "cloud"
+        manager.chat(task, HI)
 
 
-def test_unknown_task_type_and_unregistered_provider() -> None:
-    mgr = ProviderManager({"local": FakeProvider("local")}, {"chat": [RouteStep("local", "m")]})
-    with pytest.raises(KeyError):
-        mgr.chat("nope", MSGS)
-    with pytest.raises(ValueError, match="unregistered provider"):
-        ProviderManager({}, {"chat": [RouteStep("ghost", "m")]})
+def test_health_covers_every_provider_and_survives_stubs() -> None:
+    manager, fakes = _manager()
+    assert [h.provider for h in manager.health()] == ["first", "second", "remote"]
+
+    def not_ready() -> None:
+        raise NotImplementedError
+
+    def broken() -> None:
+        raise RuntimeError("boom")
+
+    fakes["first"].health = not_ready  # type: ignore[assignment, method-assign]
+    fakes["second"].health = broken  # type: ignore[assignment, method-assign]
+    assert manager.check("first").detail == "not implemented yet"
+    assert manager.check("second").detail == "RuntimeError"
+    assert manager.check("missing").detail == "not configured"
 
 
-def test_stream_falls_back_before_first_token() -> None:
-    local = FakeProvider("local", fail_with=ProviderUnavailable("down"))
-    cloud = FakeProvider("cloud", kind="cloud", replies=["a b"])
-    assert "".join(_manager(local, cloud, True).stream("chat", MSGS)) == "a b"
-
-
-def test_stream_all_fail_raises() -> None:
-    local = FakeProvider("local", fail_with=ProviderUnavailable("down"))
-    cloud = FakeProvider("cloud", kind="cloud")
-    with pytest.raises(ProviderUnavailable):
-        list(_manager(local, cloud, False).stream("chat", MSGS))
-
-
-def test_health_and_check() -> None:
-    mgr = _manager(FakeProvider("local"), FakeProvider("cloud", kind="cloud"), False)
-    assert {h.provider for h in mgr.health()} == {"local", "cloud"}
-    assert mgr.check("local").available
-    with pytest.raises(KeyError):
-        mgr.check("ghost")
-
-
-def test_pipeline_runs_all_stages_and_publishes_event() -> None:
-    mgr = ProviderManager(
-        {"local": FakeProvider("local", replies=["hi sir"])}, {"chat": [RouteStep("local", "m")]}
+def test_pipeline_records_proposals_without_executing_them() -> None:
+    config = _config()
+    proposal = ToolProposal(tool="delete_everything", params={})
+    manager = ProviderManager(
+        {"first": FakeProvider("first", tool_proposals=[proposal])}, config.routing, config
     )
-    bus, seen = EventBus(), []
-    bus.subscribe("TaskCompleted", seen.append)
-    pipeline = ArchonPipeline(mgr, bus)
-    run = pipeline.start("hello")
-    assert pipeline.complete(run).text == "hi sir"
-    assert run.trace == ["intent", "context", "plan", "control", "execute", "verify", "memory"]
-    assert seen == [{"task_id": run.task_id}]
-    assert pipeline.get(run.task_id) is run
+    pipeline = ArchonPipeline(manager, EventBus(), InMemoryConversationRepository())
+    ctx = pipeline.run("hi")
+    assert ctx.stages_run == list(STAGES)
+    assert [p.tool for p in ctx.proposals] == ["delete_everything"]
+    assert pipeline.get(ctx.task_id) is ctx
+    for _ in range(MAX_REMEMBERED_TASKS):
+        pipeline.run("again")
+    assert pipeline.get(ctx.task_id) is None
+
+
+def test_stream_falls_back_before_the_first_token() -> None:
+    manager, _ = _manager(first=ProviderUnavailable("down"))
+    reply = manager.stream("chat", HI)
+    assert (reply.provider, reply.model) == ("second", "second-model")
+    assert "hi" in "".join(reply.tokens)
+
+
+def test_stream_raises_when_the_route_is_exhausted() -> None:
+    manager, _ = _manager(first=ProviderUnavailable("x"), second=ProviderTimeout("y"))
+    with pytest.raises(ProviderUnavailable):
+        manager.stream("chat", HI)
+
+
+def test_local_only_never_uses_the_cloud() -> None:
+    manager, fakes = _manager(cloud_enabled=True)
+    assert manager.chat("reasoning", HI, local_only=True).provider == "second"
+    assert manager.stream("reasoning", HI, local_only=True).provider == "second"
+    assert not fakes["remote"].calls

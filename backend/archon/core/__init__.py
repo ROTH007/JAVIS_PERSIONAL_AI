@@ -1,1 +1,1 @@
-"""Core: contracts (ports), the pipeline and the event bus. No outside-world dependencies."""
+"""Core: contracts, the request pipeline and the event bus."""

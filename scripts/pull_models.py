@@ -1,31 +1,24 @@
-"""Print the `ollama pull` plan for the models configured in config/providers.yaml.
+"""Print the `ollama pull` plan from config/providers.yaml. Stub: performs no network calls.
 
-Phase 1 stub: this only reads the config and prints commands. It makes no network calls.
-Later it will run the pulls and record model digests for reproducible evaluation runs.
+Run with: cd backend && uv run python ../scripts/pull_models.py
 """
 
-from __future__ import annotations
-
-import sys
 from pathlib import Path
 
 import yaml
 
-CONFIG = Path(__file__).resolve().parent.parent / "config" / "providers.yaml"
+CONFIG = Path(__file__).resolve().parents[1] / "config" / "providers.yaml"
 
 
-def main() -> int:
-    data = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
-    models = data.get("models", {}).get("ollama", {})
-    if not models:
-        print("No Ollama models configured.")
-        return 1
-    print("# Run these on the host where Ollama is installed:")
+def main() -> None:
+    models: dict[str, str] = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["models"]["ollama"]
+    print("Pull plan (nothing is executed):")
     for role, model in models.items():
-        marker = "  # set a real model name first" if str(model).startswith("CHANGE_ME") else ""
-        print(f"ollama pull {model}   # role: {role}{marker}")
-    return 0
+        if model.startswith("CHANGE_ME"):
+            print(f"  # {role}: not chosen yet ({model}) - edit config/providers.yaml")
+        else:
+            print(f"  ollama pull {model}    # {role}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

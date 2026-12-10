@@ -1,80 +1,86 @@
-"""Composition root. The ONLY place that knows which adapter implements which contract."""
+"""The only place that wires concrete adapters to contracts."""
 
-from __future__ import annotations
-
-from dataclasses import dataclass
-
-from archon.adapters.embeddings.fake_embedder import FakeEmbedder
-from archon.adapters.embeddings.ollama_embedder import OllamaEmbedder
-from archon.adapters.llm.claude_provider import ClaudeProvider
-from archon.adapters.llm.fake_provider import FakeProvider
-from archon.adapters.llm.ollama_provider import OllamaProvider
-from archon.core.contracts.embeddings import EmbeddingProvider
-from archon.core.contracts.llm import LLMProvider
+from archon.adapters.db.conversations import SqlConversationRepository
+from archon.adapters.db.knowledge_repo import PostgresKnowledgeRepository
+from archon.adapters.db.memory_conversations import InMemoryConversationRepository
+from archon.adapters.db.memory_knowledge import InMemoryKnowledgeRepository
+from archon.adapters.db.models.knowledge import EMBEDDING_DIMENSIONS
+from archon.adapters.db.session import is_reachable, make_engine, make_session_factory
+from archon.adapters.embeddings import build_embedder
+from archon.adapters.llm import build_llm_provider
+from archon.adapters.os.psutil_probe import PsutilSystemProbe
+from archon.api.deps import Services
+from archon.core.contracts.conversations import ConversationRepository
+from archon.core.contracts.knowledge import KnowledgeRepository
+from archon.core.contracts.system import SystemProbe
 from archon.core.events import EventBus
 from archon.core.pipeline import ArchonPipeline
-from archon.modules.ai_providers import ProviderManager, RouteStep
+from archon.modules.ai_providers.manager import ProviderManager
+from archon.modules.ai_providers.secrets import SecretStore
+from archon.modules.knowledge import KnowledgeService
+from archon.modules.system_monitor import SystemMonitor
 from archon.settings import Settings
 
 
-@dataclass
-class Container:
-    settings: Settings
-    providers: ProviderManager
-    embedder: EmbeddingProvider
-    events: EventBus
-    pipeline: ArchonPipeline
+def build_services(settings: Settings, probe: SystemProbe | None = None) -> Services:
+    config = settings.providers
+    secrets = SecretStore({k: v.get_secret_value() for k, v in settings.secrets.items()})
 
+    def has_api_key(name: str) -> bool:
+        env_name = config.providers[name].api_key_env
+        return bool(env_name and secrets.has(env_name))
 
-def _build_providers(settings: Settings) -> dict[str, LLMProvider]:
-    cfg = settings.providers
-    built: dict[str, LLMProvider] = {}
-    for name, pcfg in cfg.providers.items():
-        if not pcfg.enabled:
-            continue
-        if name == "ollama":
-            built[name] = OllamaProvider(pcfg.base_url or "http://127.0.0.1:11434", pcfg.timeout_s)
-        elif name == "claude":
-            built[name] = ClaudeProvider(lambda: settings.anthropic_api_key, pcfg.timeout_s)
-        elif name == "fake":
-            built[name] = FakeProvider(models=list(cfg.models.get("fake", {}).values()))
-    return built
+    adapters = {
+        name: build_llm_provider(
+            name,
+            base_url=entry.base_url,
+            api_key_env=entry.api_key_env,
+            timeout_s=entry.timeout_s,
+            num_ctx=entry.num_ctx,
+            keep_alive=entry.keep_alive,
+            think=entry.think,
+            required_models=list(config.models.get(name, {}).values()),
+        )
+        for name, entry in config.providers.items()
+    }
+    manager = ProviderManager(adapters, config.routing, config, has_api_key=has_api_key)
 
-
-def build_container(
-    settings: Settings | None = None,
-    *,
-    providers: dict[str, LLMProvider] | None = None,
-) -> Container:
-    settings = settings or Settings()
-    cfg = settings.providers
-
-    if settings.use_fake_providers:
-        fake = providers.get("fake") if providers else None
-        provider_map: dict[str, LLMProvider] = {"fake": fake or FakeProvider()}
-        fake_model = cfg.models.get("fake", {}).get("main", "fake-main")
-        routes = {task: [RouteStep("fake", fake_model)] for task in cfg.routing}
-        embedder: EmbeddingProvider = FakeEmbedder(cfg.embeddings.dimensions)
-    else:
-        provider_map = providers or _build_providers(settings)
-        routes = {
-            task: [RouteStep(e.provider, cfg.model_for(e.provider, e.model_role)) for e in entries]
-            for task, entries in cfg.routing.items()
-            if all(e.provider in provider_map for e in entries)
-        }
-        emb = cfg.embeddings
-        embedder = OllamaEmbedder(cfg.model_for(emb.provider, emb.model_role), emb.dimensions)
-
-    manager = ProviderManager(
-        provider_map,
-        routes,
-        cloud_enabled=lambda: cfg.cloud_enabled and settings.claude_key_present,
+    emb = config.embeddings
+    embedder = build_embedder(
+        emb.provider,
+        model_id=config.models[emb.provider][emb.model_role],
+        dimensions=emb.dimensions,
+        base_url=config.providers[emb.provider].base_url,
     )
-    events = EventBus()
-    return Container(
+    engine = make_engine(settings.env.database_url.get_secret_value())
+    sessions = make_session_factory(engine)
+    conversations: ConversationRepository = (
+        InMemoryConversationRepository()
+        if settings.env.archon_history == "memory"
+        else SqlConversationRepository(sessions)
+    )
+    knowledge_repo: KnowledgeRepository
+    if settings.env.archon_knowledge_store == "memory":
+        knowledge_repo = InMemoryKnowledgeRepository()
+    else:
+        if embedder.dimensions != EMBEDDING_DIMENSIONS:
+            raise ValueError(
+                f"embeddings.dimensions is {embedder.dimensions} but knowledge_chunks stores "
+                f"{EMBEDDING_DIMENSIONS}; changing it needs a re-embedding migration"
+            )
+        knowledge_repo = PostgresKnowledgeRepository(sessions)
+    knowledge = KnowledgeService(knowledge_repo, embedder, settings.knowledge)
+
+    monitor = SystemMonitor(probe or PsutilSystemProbe())
+
+    return Services(
         settings=settings,
         providers=manager,
+        pipeline=ArchonPipeline(manager, EventBus(), conversations, knowledge, monitor),
         embedder=embedder,
-        events=events,
-        pipeline=ArchonPipeline(manager, events),
+        conversations=conversations,
+        knowledge=knowledge,
+        monitor=monitor,
+        secrets=secrets,
+        database_reachable=lambda: is_reachable(engine),
     )

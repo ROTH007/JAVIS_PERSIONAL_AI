@@ -1,21 +1,24 @@
-"""Minimal in-process event bus for sideways communication (e.g. TaskCompleted -> Memory)."""
+"""Minimal synchronous in-process event bus."""
 
-from __future__ import annotations
-
+import logging
 from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
 
 Handler = Callable[[dict[str, Any]], None]
+log = logging.getLogger(__name__)
 
 
 class EventBus:
     def __init__(self) -> None:
-        self._handlers: dict[str, list[Handler]] = defaultdict(list)
+        self._handlers: defaultdict[str, list[Handler]] = defaultdict(list)
 
-    def subscribe(self, event_type: str, handler: Handler) -> None:
-        self._handlers[event_type].append(handler)
+    def subscribe(self, event: str, handler: Handler) -> None:
+        self._handlers[event].append(handler)
 
-    def publish(self, event_type: str, payload: dict[str, Any] | None = None) -> None:
-        for handler in list(self._handlers.get(event_type, [])):
-            handler(payload or {})
+    def publish(self, event: str, payload: dict[str, Any]) -> None:
+        for handler in list(self._handlers.get(event, [])):
+            try:
+                handler(payload)
+            except Exception:
+                log.exception("event handler failed for %s", event)

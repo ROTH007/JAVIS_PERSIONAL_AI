@@ -1,6 +1,4 @@
-"""LLM provider contract and the normalized result shape every provider maps to."""
-
-from __future__ import annotations
+"""Language model provider contract."""
 
 from collections.abc import Iterator
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -14,10 +12,10 @@ class Message(BaseModel):
 
 
 class ToolProposal(BaseModel):
-    """A tool use the AI *proposes*. The AI never executes; the control layer decides."""
+    """The AI proposes, it never executes."""
 
     tool: str
-    params: dict[str, Any] = Field(default_factory=dict)
+    params: dict[str, Any]
     reason: str | None = None
 
 
@@ -28,15 +26,15 @@ class Usage(BaseModel):
 
 
 class LLMResult(BaseModel):
-    """Normalized answer. Every provider adapter maps its response to this one shape."""
+    """Every provider maps to this one shape."""
 
     text: str
     structured_output: dict[str, Any] | None = None
     tool_proposals: list[ToolProposal] = Field(default_factory=list)
-    usage: Usage = Field(default_factory=Usage)
+    usage: Usage
     provider: str
     model: str
-    finish_reason: str = "stop"
+    finish_reason: str
 
 
 class HealthStatus(BaseModel):
@@ -46,15 +44,9 @@ class HealthStatus(BaseModel):
     detail: str | None = None
 
 
-ProviderKind = Literal["local", "cloud"]
-
-
 @runtime_checkable
 class LLMProvider(Protocol):
-    """Port for chat-capable model providers (local, cloud, fakes, future providers)."""
-
     name: str
-    kind: ProviderKind
 
     def chat(
         self,
@@ -67,11 +59,7 @@ class LLMProvider(Protocol):
     ) -> LLMResult: ...
 
     def stream(
-        self,
-        messages: list[Message],
-        *,
-        model: str,
-        options: dict[str, Any] | None = None,
+        self, messages: list[Message], *, model: str, options: dict[str, Any] | None = None
     ) -> Iterator[str]: ...
 
     def health(self) -> HealthStatus: ...

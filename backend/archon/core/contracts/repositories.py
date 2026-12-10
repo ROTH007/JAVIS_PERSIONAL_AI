@@ -1,58 +1,42 @@
-"""Repository contracts. Knowledge and Memory are deliberately separate stores.
+"""Storage contracts for Memory and the audit log.
 
-Phase 1: shapes only. Tables and implementations arrive with the Knowledge Base phase.
+The Knowledge Base contract is in core/contracts/knowledge.py: Knowledge and Memory are
+deliberately separate.
 """
 
-from __future__ import annotations
-
-from typing import Any, Literal, Protocol
+from datetime import datetime
+from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
-
-TrustStatus = Literal["Trusted", "User-provided", "Pending", "Outdated", "Rejected", "Archived"]
-AccessLevel = Literal["Normal", "Restricted"]
-
-
-class KnowledgeHit(BaseModel):
-    item_id: str
-    chunk_id: str
-    content: str
-    source: str
-    trust_status: TrustStatus
-    access_level: AccessLevel = "Normal"
-    score: float = 0.0
 
 
 class MemoryItem(BaseModel):
     id: str
-    kind: Literal["preference", "fact", "episode_summary"]
     content: str
+    created_at: datetime
 
 
-class AuditEvent(BaseModel):
+class AuditEntry(BaseModel):
+    id: str
+    at: datetime
     actor: str
-    event_type: str
-    ref_table: str | None = None
-    ref_id: str | None = None
-    payload: dict[str, Any] = Field(default_factory=dict)
+    action: str
+    detail: dict[str, Any] = Field(default_factory=dict)
 
 
-class KnowledgeRepository(Protocol):
-    def search(
-        self,
-        query: str,
-        *,
-        limit: int = 5,
-        trust: list[TrustStatus] | None = None,
-        include_restricted: bool = False,
-    ) -> list[KnowledgeHit]: ...
-
-
+@runtime_checkable
 class MemoryRepository(Protocol):
-    def recent(self, conversation_id: str, limit: int = 20) -> list[MemoryItem]: ...
+    def add(self, item: MemoryItem, embedding: list[float]) -> None: ...
 
-    def remember(self, item: MemoryItem) -> None: ...
+    def search(self, embedding: list[float], *, limit: int = 5) -> list[MemoryItem]: ...
+
+    def delete(self, item_id: str) -> None: ...
 
 
+@runtime_checkable
 class AuditRepository(Protocol):
-    def append(self, event: AuditEvent) -> None: ...
+    """Append-only: there is intentionally no update or delete."""
+
+    def append(self, entry: AuditEntry) -> None: ...
+
+    def recent(self, *, limit: int = 100) -> list[AuditEntry]: ...

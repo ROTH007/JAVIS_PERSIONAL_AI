@@ -1,14 +1,23 @@
-"""SQLAlchemy engine and session factory. Created lazily so the app starts without a database."""
+"""SQLAlchemy engine and session factory."""
 
-from __future__ import annotations
-
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 
-def make_engine(database_url: str) -> Engine:
-    return create_engine(database_url, pool_pre_ping=True, future=True)
+def make_engine(url: str) -> Engine:
+    """Creating the engine does not connect."""
+    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 2})
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:
-    return sessionmaker(bind=engine, expire_on_commit=False)
+    return sessionmaker(engine, expire_on_commit=False)
+
+
+def is_reachable(engine: Engine) -> bool:
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return False
+    return True

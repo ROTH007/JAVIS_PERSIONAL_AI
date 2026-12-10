@@ -1,25 +1,23 @@
-# Risk tiers used by the permission engine (modules/control/permissions).
-# Tier 4 is always denied and cannot be changed from the UI.
+# Risk tiers. Rule evaluation is not implemented yet (modules/control).
 tiers:
   0:
     name: read-only
-    description: Read system status, list files in a registered project, search the knowledge base
+    description: Reads information only; changes nothing.
     default_decision: allow
   1:
     name: low
-    description: Open an app, create a file in a sandbox folder, copy text
+    description: Small, easily reversible changes inside user-owned files.
     default_decision: allow
   2:
     name: medium
-    description: Edit files in a registered project, run an allow-listed command (git status, pytest)
+    description: Changes with noticeable effect; needs the user's approval.
     default_decision: ask
   3:
     name: high
-    description: Delete or move files, install software, network calls, GUI automation
+    description: Destructive or hard to reverse; approval plus re-authentication.
     default_decision: ask+reauth
   4:
     name: forbidden
-    description: Raw shell from AI text, changes outside allowed paths, credential stores, disabling security
+    description: Never performed, regardless of approval.
     default_decision: deny
-
 rules: []

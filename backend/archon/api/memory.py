@@ -1,19 +1,17 @@
-"""Memory endpoints. Stubs returning 501 until Phase 3."""
+"""Memory routes. Not implemented yet."""
 
-from __future__ import annotations
+from typing import NoReturn
 
-from archon.api._stubs import stub_blueprint
+from flask import Blueprint, abort
 
-bp = stub_blueprint(
-    "memory",
-    "/memory",
-    "Phase 3",
-    [
-        ("GET", ""),
-        ("PATCH", ""),
-        ("DELETE", ""),
-        ("GET", "/<item_id>"),
-        ("PATCH", "/<item_id>"),
-        ("DELETE", "/<item_id>"),
-    ],
-)
+bp = Blueprint("memory", __name__, url_prefix="/memory")
+
+
+@bp.route("", methods=["GET", "POST"])
+def items() -> NoReturn:
+    abort(501)
+
+
+@bp.route("/<item_id>", methods=["GET", "DELETE"])
+def item(item_id: str) -> NoReturn:
+    abort(501)

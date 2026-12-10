@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import PlaceholderPage from '../components/PlaceholderPage.vue'
+import { t } from '../i18n'
 </script>
 
 <template>
-  <PlaceholderPage
-    title="Approvals"
-    phase="Phase 4"
-    description="Actions ARCHON proposes wait here, with their risk tier and exact parameters, until you approve or deny them."
-  />
+  <section class="mx-auto max-w-3xl space-y-2">
+    <h2 class="text-lg font-semibold">{{ t('nav.approvals') }}</h2>
+    <p class="text-slate-500">{{ t('placeholder.approvals') }}</p>
+  </section>
 </template>

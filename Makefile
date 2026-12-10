@@ -1,42 +1,24 @@
-.PHONY: install dev dev-fake test lint typecheck db-up db-down db-migrate fe-install fe-dev fe-build fe-test check
-
-install:
-	cd backend && uv sync
+.PHONY: dev dev-backend dev-frontend test lint db-up db-migrate
 
 dev:
-	cd backend && uv run flask --app archon.app:create_app run --host 127.0.0.1 --port 5000
+	$(MAKE) -j2 dev-backend dev-frontend
 
-dev-fake:
-	cd backend && ARCHON_PROVIDER_OVERRIDE=fake uv run flask --app archon.app:create_app run --host 127.0.0.1 --port 5000
+dev-backend:
+	cd backend && uv run python -m archon
+
+dev-frontend:
+	cd frontend && npm run dev
 
 test:
 	cd backend && uv run pytest
+	cd frontend && npm run test
 
 lint:
-	cd backend && uv run ruff check .
-
-typecheck:
-	cd backend && uv run mypy archon
+	cd backend && uv run ruff check . && uv run mypy archon && uv run lint-imports
+	cd frontend && npm run typecheck
 
 db-up:
 	docker compose up -d db
 
-db-down:
-	docker compose down
-
 db-migrate:
 	cd backend && uv run alembic upgrade head
-
-fe-install:
-	cd frontend && npm install
-
-fe-dev:
-	cd frontend && npm run dev
-
-fe-build:
-	cd frontend && npm run build
-
-fe-test:
-	cd frontend && npm run test
-
-check: lint typecheck test fe-build fe-test

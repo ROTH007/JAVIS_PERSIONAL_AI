@@ -1,57 +1,58 @@
-from __future__ import annotations
+import pytest
 
 from archon.adapters.embeddings.fake_embedder import FakeEmbedder
-from archon.adapters.llm.claude_provider import ClaudeProvider
 from archon.adapters.llm.fake_provider import FakeProvider
-from archon.adapters.llm.ollama_provider import OllamaProvider
+from archon.core.contracts import repositories
 from archon.core.contracts.embeddings import EmbeddingProvider
+from archon.core.contracts.errors import ProviderError, ProviderTimeout
 from archon.core.contracts.llm import LLMProvider, Message
+from archon.core.contracts.tools import Tool
+from archon.core.events import EventBus
+
+HELLO = [Message(role="user", content="hello there")]
 
 
-def test_all_llm_adapters_satisfy_the_contract() -> None:
-    for provider in (FakeProvider(), OllamaProvider(), ClaudeProvider()):
-        assert isinstance(provider, LLMProvider)
+def test_fakes_satisfy_the_protocols() -> None:
+    # The annotations let mypy check signatures; isinstance checks member presence.
+    provider: LLMProvider = FakeProvider()
+    embedder: EmbeddingProvider = FakeEmbedder(dimensions=8)
+    assert isinstance(provider, LLMProvider)
+    assert isinstance(embedder, EmbeddingProvider)
 
 
-def test_fake_embedder_satisfies_contract_and_is_deterministic() -> None:
-    emb = FakeEmbedder(dimensions=16)
-    assert isinstance(emb, EmbeddingProvider)
-    a, b = emb.embed(["hello", "hello"])
-    assert a == b and len(a) == 16
-    assert abs(sum(v * v for v in a) - 1.0) < 1e-9
+def test_fake_provider_chat_and_stream_agree() -> None:
+    provider = FakeProvider()
+    text = provider.chat(HELLO, model="m").text
+    assert "hello there" in text
+    assert "".join(provider.stream(HELLO, model="m")) == text
+    assert provider.health().available
+    assert provider.list_models()
 
 
-def test_fake_provider_scripts_and_streams() -> None:
-    fake = FakeProvider(replies=["one two three"])
-    words = list(fake.stream([Message(role="user", content="hi")], model="m"))
-    assert "".join(words) == "one two three"
-    echo = fake.chat([Message(role="user", content="ping")], model="m")
-    assert "ping" in echo.text and echo.provider == "fake"
+def test_fake_embedder_is_deterministic() -> None:
+    embedder = FakeEmbedder(dimensions=1024)
+    first, second, other = embedder.embed(["a", "a", "b"])
+    assert len(first) == 1024
+    assert first == second != other
 
 
-def test_stub_adapters_report_unavailable() -> None:
-    assert OllamaProvider().health().available is False
-    assert ClaudeProvider().health().detail == "no API key set"
+def test_errors_share_a_base_and_risk_tiers_are_bounded() -> None:
+    assert issubclass(ProviderTimeout, ProviderError)
+    with pytest.raises(ValueError):
+        Tool(name="x", description="x", risk_tier=5)
 
 
-def test_control_and_repository_shapes() -> None:
-    from archon.core.contracts.repositories import AuditEvent, KnowledgeHit, MemoryItem
-    from archon.core.contracts.tools import (
-        ActionProposal,
-        ExecutionResult,
-        Tool,
-        VerificationResult,
-    )
-    from archon.modules.execution.registry import ToolRegistry
+def test_event_bus_isolates_failing_handlers() -> None:
+    bus, seen = EventBus(), []
+    bus.subscribe("e", lambda _p: 1 / 0)
+    bus.subscribe("e", seen.append)
+    bus.publish("e", {"n": 1})
+    assert seen == [{"n": 1}]
 
-    hit = KnowledgeHit(item_id="i", chunk_id="c", content="x", source="doc", trust_status="Pending")
-    assert hit.access_level == "Normal"
-    assert MemoryItem(id="m", kind="preference", content="tea").kind == "preference"
-    assert AuditEvent(actor="system", event_type="boot").payload == {}
 
-    registry = ToolRegistry()
-    registry.register(Tool(name="git_status", description="git status", risk_tier=2))
-    assert registry.get("git_status") is not None and len(registry.all()) == 1
-    assert ActionProposal(task_id="t", tool="git_status").params == {}
-    assert ExecutionResult(action_id="a", exit_code=0).stdout == ""
-    assert VerificationResult(execution_id="e", verdict="unverifiable").evidence == {}
+def test_knowledge_and_memory_are_separate_contracts() -> None:
+    from archon.core.contracts import knowledge
+
+    assert knowledge.KnowledgeRepository is not repositories.MemoryRepository
+    assert not hasattr(repositories, "KnowledgeRepository")
+    assert not hasattr(repositories.AuditRepository, "delete")

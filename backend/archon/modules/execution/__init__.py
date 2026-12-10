@@ -1,1 +1,1 @@
-"""Execution engine: runs only registered tools, only after control approves. Phase 4."""
+"""The only module that will ever touch the OS, and only after control approves."""

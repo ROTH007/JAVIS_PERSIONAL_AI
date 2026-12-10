@@ -1,100 +1,284 @@
-// Typed wrapper for the ARCHON backend at /api/v1.
+const BASE = '/api/v1'
 
-export interface HealthStatus {
+export interface Health {
   provider: string
   available: boolean
   latency_ms: number | null
   detail: string | null
 }
 
-export interface ProviderInfo {
+export interface Provider {
   name: string
   kind: 'local' | 'cloud'
   enabled: boolean
   models: Record<string, string>
-  health: HealthStatus | null
+  health: Health
 }
 
-export interface ProvidersResponse {
+export interface ProviderList {
   cloud_enabled: boolean
   default_provider: string
-  override: string | null
-  providers: ProviderInfo[]
-  routes: Record<string, { provider: string; model: string }[]>
+  providers: Provider[]
 }
 
-export interface PublicSettings {
-  env: string
-  cloud_enabled: boolean
-  default_provider: string
-  provider_override: string | null
-  claude_key_set: boolean
+export type Severity = 'ok' | 'warning' | 'problem'
+
+export interface Finding {
+  id: string
+  severity: Severity
+  title: string
+  detail: string
+  suggestion: string | null
 }
 
-export interface ChatStart {
+export interface ProcessReading {
+  name: string
+  cpu_percent: number
+  memory_mb: number
+}
+
+export interface HealthReport {
+  checked_at: string
+  overall: Severity
+  findings: Finding[]
+  readings: {
+    top_cpu: ProcessReading[]
+    top_memory: ProcessReading[]
+    unavailable: string[]
+  }
+}
+
+export interface ChatTask {
   task_id: string
-  stream_url: string
+  conversation_id: string
 }
 
-const BASE = '/api/v1'
+export interface ConversationSummary {
+  id: string
+  title: string
+  updated_at: string
+}
+
+export interface ChatSource {
+  item_id: string
+  title: string
+  trust_status: TrustStatus
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  /** Knowledge records the reply was given (only for replies in this session). */
+  sources?: ChatSource[]
+}
+
+export type TrustStatus =
+  | 'Trusted'
+  | 'User-provided'
+  | 'Pending'
+  | 'Outdated'
+  | 'Rejected'
+  | 'Archived'
+export type AccessLevel = 'Normal' | 'Restricted'
+export type Category = 'User' | 'Project' | 'Technical' | 'System' | 'Operational'
+export type SourceType = 'user' | 'document' | 'project' | 'system' | 'conversation' | 'ai'
+export type GovernanceAction = 'approve' | 'reject' | 'archive' | 'revalidate' | 'restore'
+
+export const TRUST_STATUSES: TrustStatus[] = [
+  'Trusted',
+  'User-provided',
+  'Pending',
+  'Outdated',
+  'Rejected',
+  'Archived',
+]
+export const CATEGORIES: Category[] = ['User', 'Project', 'Technical', 'System', 'Operational']
+
+export interface KnowledgeItem {
+  id: string
+  source_id: string
+  category: Category
+  title: string
+  trust_status: TrustStatus
+  access_level: AccessLevel
+  project_id: string | null
+  current_version: number
+  conflict_with: string | null
+  last_verified_at: string | null
+  revalidate_after: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface KnowledgeHit {
+  item_id: string
+  chunk_id: string
+  title: string
+  content: string
+  category: Category
+  source_type: SourceType
+  source_uri: string | null
+  trust_status: TrustStatus
+  access_level: AccessLevel
+  score: number
+}
+
+export interface KnowledgeDetail {
+  item: KnowledgeItem
+  content: string
+  source: { id: string; type: SourceType; uri: string | null; authoritative: boolean } | null
+}
+
+export interface KnowledgeVersion {
+  id: string
+  version_no: number
+  content: string
+  changed_by: string
+  change_reason: string | null
+  created_at: string
+}
+
+export interface KnowledgeVerification {
+  id: string
+  actor: string
+  method: string
+  old_status: TrustStatus | null
+  new_status: TrustStatus
+  created_at: string
+}
+
+export interface NewKnowledge {
+  title: string
+  content: string
+  category: Category
+  access_level?: AccessLevel
+  source_type?: SourceType
+  source_uri?: string
+}
+
+export interface KnowledgeQuery {
+  q?: string
+  trust?: TrustStatus[]
+  category?: Category[]
+  includeRestricted?: boolean
+}
+
+export type KnowledgeResult =
+  | { mode: 'list'; items: KnowledgeItem[] }
+  | { mode: 'search'; results: KnowledgeHit[] }
+
+export interface SecretState {
+  id: string
+  provider: string
+  is_set: boolean
+}
+
+export interface AppSettings {
+  environment: string
+  language: string
+  cloud_enabled: boolean
+  secrets: SecretState[]
+}
 
 export class ApiError extends Error {
-  status: number
-
-  constructor(status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message)
-    this.status = status
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.detail ?? res.statusText)
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null)
+    throw new ApiError(response.status, detail?.error ?? response.statusText)
   }
-  return (res.status === 204 ? undefined : await res.json()) as T
+  return (response.status === 204 ? undefined : await response.json()) as T
 }
 
 export const api = {
-  health: () => request<{ status: string }>('/health'),
-  providers: () => request<ProvidersResponse>('/providers'),
-  testProvider: (name: string) => request<HealthStatus>(`/providers/${name}/test`, { method: 'POST' }),
-  settings: () => request<PublicSettings>('/settings'),
-  updateSettings: (body: Partial<Pick<PublicSettings, 'cloud_enabled'>>) =>
-    request<PublicSettings>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
-  setClaudeKey: (apiKey: string) =>
-    request<void>('/settings/secrets/claude-key', {
-      method: 'PUT',
-      body: JSON.stringify({ api_key: apiKey }),
+  startChat: (message: string, conversationId: string | null) =>
+    request<ChatTask>('POST', '/chat', {
+      message,
+      stream: true,
+      conversation_id: conversationId ?? undefined,
     }),
-  startChat: (message: string) =>
-    request<ChatStart>('/chat', { method: 'POST', body: JSON.stringify({ message }) }),
+  conversations: () => request<{ conversations: ConversationSummary[] }>('GET', '/conversations'),
+  conversation: (id: string) =>
+    request<{ messages: ChatMessage[] }>('GET', `/conversations/${encodeURIComponent(id)}`),
+  deleteConversation: (id: string) =>
+    request<void>('DELETE', `/conversations/${encodeURIComponent(id)}`),
+  providers: () => request<ProviderList>('GET', '/providers'),
+  systemHealth: () => request<HealthReport>('GET', '/system/health'),
+  settings: () => request<AppSettings>('GET', '/settings'),
+  setSecret: (id: string, value: string) =>
+    request<void>('PUT', `/settings/secrets/${encodeURIComponent(id)}`, { value }),
+  knowledge: {
+    query: (q: KnowledgeQuery) => {
+      const params = new URLSearchParams()
+      if (q.q) params.set('q', q.q)
+      if (q.trust?.length) params.set('trust', q.trust.join(','))
+      if (q.category?.length) params.set('category', q.category.join(','))
+      if (q.includeRestricted) params.set('include_restricted', 'true')
+      return request<KnowledgeResult>('GET', `/knowledge?${params}`)
+    },
+    add: (body: NewKnowledge) => request<KnowledgeItem>('POST', '/knowledge', body),
+    detail: (id: string) => request<KnowledgeDetail>('GET', `/knowledge/${encodeURIComponent(id)}`),
+    edit: (id: string, body: { content?: string; title?: string; reason?: string }) =>
+      request<KnowledgeItem>('PATCH', `/knowledge/${encodeURIComponent(id)}`, body),
+    act: (id: string, action: GovernanceAction) =>
+      request<KnowledgeItem>('POST', `/knowledge/${encodeURIComponent(id)}/${action}`, {}),
+    versions: (id: string) =>
+      request<{ versions: KnowledgeVersion[] }>('GET', `/knowledge/${encodeURIComponent(id)}/versions`),
+    verifications: (id: string) =>
+      request<{ verifications: KnowledgeVerification[] }>(
+        'GET',
+        `/knowledge/${encodeURIComponent(id)}/verifications`,
+      ),
+    reviewQueue: () => request<{ items: KnowledgeItem[] }>('GET', '/knowledge/review-queue'),
+    async upload(files: File[], category: Category): Promise<{ items: KnowledgeItem[] }> {
+      const form = new FormData()
+      files.forEach((f) => form.append('file', f))
+      form.append('category', category)
+      const response = await fetch(`${BASE}/knowledge/upload`, { method: 'POST', body: form })
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null)
+        throw new ApiError(response.status, detail?.error ?? response.statusText)
+      }
+      return response.json()
+    },
+  },
 }
 
-export interface StreamHandlers {
-  onToken: (text: string) => void
-  onStep?: (steps: string[]) => void
-  onError?: (detail: string) => void
-  onDone?: () => void
-}
-
-/** Subscribe to a chat task's Server-Sent Events stream. Returns a function that closes it. */
-export function streamChat(streamUrl: string, handlers: StreamHandlers): () => void {
-  const source = new EventSource(streamUrl)
-  source.addEventListener('token', (e) => handlers.onToken(JSON.parse((e as MessageEvent).data).text))
-  source.addEventListener('step', (e) => handlers.onStep?.(JSON.parse((e as MessageEvent).data).steps))
-  source.addEventListener('error', (e) => {
-    const data = (e as MessageEvent).data
-    handlers.onError?.(data ? JSON.parse(data).detail : 'connection lost')
-    source.close()
+/** Reads the SSE reply stream, calling onToken for each piece. */
+export function streamReply(
+  taskId: string,
+  onToken: (token: string) => void,
+  onSources?: (sources: ChatSource[]) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const source = new EventSource(`${BASE}/chat/${encodeURIComponent(taskId)}/stream`)
+    source.onmessage = (event) => onToken(JSON.parse(event.data).token)
+    source.addEventListener('sources', (event) =>
+      onSources?.(JSON.parse((event as MessageEvent).data).sources),
+    )
+    source.addEventListener('done', () => {
+      source.close()
+      resolve()
+    })
+    source.addEventListener('failed', (event) => {
+      source.close()
+      reject(new ApiError(503, JSON.parse((event as MessageEvent).data).error))
+    })
+    source.onerror = () => {
+      source.close()
+      reject(new ApiError(0, 'stream interrupted'))
+    }
   })
-  source.addEventListener('done', () => {
-    handlers.onDone?.()
-    source.close()
-  })
-  return () => source.close()
 }

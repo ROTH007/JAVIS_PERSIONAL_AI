@@ -1,22 +1,31 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { api, type PublicSettings } from '../services/api'
+
+import { api, type AppSettings } from '../services/api'
 
 export const useSettingsStore = defineStore('settings', () => {
-  const settings = ref<PublicSettings | null>(null)
+  const settings = ref<AppSettings | null>(null)
+  const error = ref<string | null>(null)
 
-  async function load(): Promise<void> {
-    settings.value = await api.settings()
+  async function run(action: () => Promise<void>) {
+    error.value = null
+    try {
+      await action()
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+    }
   }
 
-  async function setCloud(enabled: boolean): Promise<void> {
-    settings.value = await api.updateSettings({ cloud_enabled: enabled })
-  }
+  const load = () =>
+    run(async () => {
+      settings.value = await api.settings()
+    })
 
-  async function saveKey(key: string): Promise<void> {
-    await api.setClaudeKey(key) // write-only: the key is never read back
-    await load()
-  }
+  const saveSecret = (id: string, value: string) =>
+    run(async () => {
+      await api.setSecret(id, value)
+      settings.value = await api.settings()
+    })
 
-  return { settings, load, setCloud, saveKey }
+  return { settings, error, load, saveSecret }
 })

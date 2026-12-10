@@ -1,9 +1,22 @@
-# Knowledge Base governance settings (modules/knowledge).
 categories: [User, Project, Technical, System, Operational]
-
 trust_status: [Trusted, User-provided, Pending, Outdated, Rejected, Archived]
 access_level: [Normal, Restricted]
-
-revalidation_days:            # proposed defaults, to be agreed
+revalidation_days:
   System: 30
   Technical: 180
+
+# Documents whose URI starts with one of these count as verified documentation and start
+# as Trusted. Everything else uploaded starts as Pending. Empty until you choose your sources.
+authoritative_sources: []
+
+chunking:
+  max_tokens: 500             # approximate (1 token ~ 0.75 words)
+  overlap_tokens: 60
+
+retrieval:
+  default_limit: 5
+  rrf_k: 60                   # reciprocal rank fusion constant
+  candidates: 20              # results taken from each of vector and keyword search
+  min_similarity: 0.35        # vector matches below this cosine similarity are dropped (tune per model)
+  conflict_similarity: 0.92   # cosine similarity above which new knowledge may contradict
+  context_limit: 4            # knowledge chunks added to a chat's context

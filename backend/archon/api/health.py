@@ -1,32 +1,32 @@
-"""Liveness and system status."""
-
-from __future__ import annotations
-
-import platform
-import time
+"""Liveness and status."""
 
 from flask import Blueprint, Response, jsonify
 
-from archon import __name__ as pkg
-from archon.api.deps import get_providers, get_settings
+from archon import __version__
+from archon.api.deps import services
 
 bp = Blueprint("health", __name__)
-_STARTED = time.time()
 
 
 @bp.get("/health")
 def health() -> Response:
-    return jsonify(status="ok", service=pkg)
+    return jsonify(status="ok")
+
+
+@bp.get("/system/health")
+def system_health() -> Response:
+    """Read-only laptop health check. Suggestions are text; nothing is carried out."""
+    return jsonify(services().monitor.check().model_dump(mode="json"))
 
 
 @bp.get("/system/status")
 def system_status() -> Response:
-    settings = get_settings()
+    svc = services()
     return jsonify(
-        uptime_s=round(time.time() - _STARTED, 1),
-        python=platform.python_version(),
-        platform=platform.system(),
-        env=settings.archon_env,
-        provider_override=settings.archon_provider_override or None,
-        providers=[h.model_dump() for h in get_providers().health()],
+        version=__version__,
+        environment=svc.settings.env.archon_env,
+        provider_override=svc.settings.env.archon_provider_override or None,
+        cloud_enabled=svc.settings.providers.cloud_enabled,
+        database={"reachable": svc.database_reachable()},
+        providers=[h.model_dump() for h in svc.providers.health()],
     )

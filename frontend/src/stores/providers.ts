@@ -1,23 +1,23 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { api, type ProvidersResponse } from '../services/api'
+
+import { api, type Provider } from '../services/api'
 
 export const useProvidersStore = defineStore('providers', () => {
-  const data = ref<ProvidersResponse | null>(null)
+  const providers = ref<Provider[]>([])
+  const cloudEnabled = ref(false)
   const error = ref<string | null>(null)
-  const loading = ref(false)
 
-  async function refresh(): Promise<void> {
-    loading.value = true
+  async function load() {
     error.value = null
     try {
-      data.value = await api.providers()
-    } catch (err) {
-      error.value = err instanceof Error ? err.message : String(err)
-    } finally {
-      loading.value = false
+      const list = await api.providers()
+      providers.value = list.providers
+      cloudEnabled.value = list.cloud_enabled
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
     }
   }
 
-  return { data, error, loading, refresh }
+  return { providers, cloudEnabled, error, load }
 })

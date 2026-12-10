@@ -1,24 +1,44 @@
-# Windows equivalents of the Makefile targets.
-# Usage: .\scripts\dev.ps1 <target>   e.g. .\scripts\dev.ps1 dev-fake
-param([Parameter(Mandatory = $true)][string]$Target)
+# Windows equivalents of the Makefile targets.  Usage: .\scripts\dev.ps1 <target>
+param(
+    [Parameter(Position = 0)]
+    [ValidateSet("dev", "dev-backend", "dev-frontend", "test", "lint", "db-up", "db-migrate")]
+    [string]$Target = "dev"
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
 
-$Root = Split-Path -Parent $PSScriptRoot
-$Backend = Join-Path $Root "backend"
-$Frontend = Join-Path $Root "frontend"
+function Assert-Ok { if ($LASTEXITCODE -ne 0) { throw "command failed with exit code $LASTEXITCODE" } }
+
+# Prefer uv on PATH; fall back to the pip-installed module.
+function Invoke-Uv {
+    if (Get-Command uv -ErrorAction SilentlyContinue) { & uv @args } else { & py -3.12 -m uv @args }
+    Assert-Ok
+}
+
+function Invoke-In([string]$Dir, [scriptblock]$Block) {
+    Push-Location (Join-Path $root $Dir)
+    try { & $Block } finally { Pop-Location }
+}
 
 switch ($Target) {
-    "install"    { Push-Location $Backend; uv sync; Pop-Location }
-    "dev"        { Push-Location $Backend; uv run flask --app archon.app:create_app run --host 127.0.0.1 --port 5000; Pop-Location }
-    "dev-fake"   { Push-Location $Backend; $env:ARCHON_PROVIDER_OVERRIDE = "fake"; uv run flask --app archon.app:create_app run --host 127.0.0.1 --port 5000; Pop-Location }
-    "test"       { Push-Location $Backend; uv run pytest; Pop-Location }
-    "lint"       { Push-Location $Backend; uv run ruff check .; Pop-Location }
-    "typecheck"  { Push-Location $Backend; uv run mypy archon; Pop-Location }
-    "db-up"      { docker compose up -d db }
-    "db-down"    { docker compose down }
-    "db-migrate" { Push-Location $Backend; uv run alembic upgrade head; Pop-Location }
-    "fe-install" { Push-Location $Frontend; npm install; Pop-Location }
-    "fe-dev"     { Push-Location $Frontend; npm run dev; Pop-Location }
-    "fe-build"   { Push-Location $Frontend; npm run build; Pop-Location }
-    "fe-test"    { Push-Location $Frontend; npm run test; Pop-Location }
-    default      { Write-Error "Unknown target: $Target" }
+    "dev" {
+        Start-Process powershell -ArgumentList "-NoExit", "-File", "`"$PSCommandPath`"", "dev-backend"
+        Invoke-In "frontend" { npm run dev }
+    }
+    "dev-backend"  { Invoke-In "backend" { Invoke-Uv run python -m archon } }
+    "dev-frontend" { Invoke-In "frontend" { npm run dev } }
+    "test" {
+        Invoke-In "backend" { Invoke-Uv run pytest }
+        Invoke-In "frontend" { npm run test; Assert-Ok }
+    }
+    "lint" {
+        Invoke-In "backend" {
+            Invoke-Uv run ruff check .
+            Invoke-Uv run mypy archon
+            Invoke-Uv run lint-imports
+        }
+        Invoke-In "frontend" { npm run typecheck; Assert-Ok }
+    }
+    "db-up"      { Invoke-In "." { docker compose up -d db; Assert-Ok } }
+    "db-migrate" { Invoke-In "backend" { Invoke-Uv run alembic upgrade head } }
 }
