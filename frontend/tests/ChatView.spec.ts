@@ -41,11 +41,13 @@ describe('ChatView', () => {
     const wrapper = mount(ChatView)
     await wrapper.get('input').setValue('Hello')
     await wrapper.get('form').trigger('submit')
-    await new Promise((r) => setTimeout(r, 0))
-    await flushPromises()
+    // The fake stream replays on a timer, so wait for the reply rather than a fixed tick.
+    await vi.waitFor(async () => {
+      await flushPromises()
+      expect(wrapper.findAll('li[data-role]')[1]?.text()).toContain('At your service, sir.')
+    })
     const messages = wrapper.findAll('li[data-role]')
     expect(messages).toHaveLength(2)
     expect(messages[0]!.text()).toContain('Hello')
-    expect(messages[1]!.text()).toContain('At your service, sir.')
   })
 })

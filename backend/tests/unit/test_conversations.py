@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 
 from archon.adapters.db.conversations import SqlConversationRepository
 from archon.adapters.db.memory_conversations import InMemoryConversationRepository
-from archon.adapters.db.models import Base
+from archon.adapters.db.models import Base, ChatMessageRow, ConversationRow
 from archon.adapters.db.session import make_session_factory
 from archon.core.contracts.conversations import ConversationRepository
 from archon.core.contracts.errors import StorageUnavailable
@@ -21,7 +21,11 @@ def repository(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Conve
         return
     # SQLite stands in for PostgreSQL so the tests need no server.
     engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
-    Base.metadata.create_all(engine)
+    # Only the conversation tables: knowledge tables need PostgreSQL types (pgvector, tsvector).
+    Base.metadata.create_all(
+        engine,
+        tables=[ConversationRow.__table__, ChatMessageRow.__table__],  # type: ignore[list-item]
+    )
     yield SqlConversationRepository(make_session_factory(engine))
     engine.dispose()
 

@@ -11,6 +11,7 @@ from archon.core.contracts.embeddings import EmbeddingProvider
 from archon.core.pipeline import ArchonPipeline
 from archon.modules.ai_providers.manager import ProviderManager
 from archon.modules.ai_providers.secrets import SecretStore
+from archon.modules.knowledge import KnowledgeService
 from archon.settings import Settings
 
 EXTENSION_KEY = "archon"
@@ -23,6 +24,7 @@ class Services:
     pipeline: ArchonPipeline
     embedder: EmbeddingProvider
     conversations: ConversationRepository
+    knowledge: KnowledgeService
     secrets: SecretStore
     database_reachable: Callable[[], bool]
     # Runtime preferences; in memory until there is a table for them.

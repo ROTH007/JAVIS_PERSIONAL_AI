@@ -1,16 +1,21 @@
 """The only place that wires concrete adapters to contracts."""
 
 from archon.adapters.db.conversations import SqlConversationRepository
+from archon.adapters.db.knowledge_repo import PostgresKnowledgeRepository
 from archon.adapters.db.memory_conversations import InMemoryConversationRepository
+from archon.adapters.db.memory_knowledge import InMemoryKnowledgeRepository
+from archon.adapters.db.models.knowledge import EMBEDDING_DIMENSIONS
 from archon.adapters.db.session import is_reachable, make_engine, make_session_factory
 from archon.adapters.embeddings import build_embedder
 from archon.adapters.llm import build_llm_provider
 from archon.api.deps import Services
 from archon.core.contracts.conversations import ConversationRepository
+from archon.core.contracts.knowledge import KnowledgeRepository
 from archon.core.events import EventBus
 from archon.core.pipeline import ArchonPipeline
 from archon.modules.ai_providers.manager import ProviderManager
 from archon.modules.ai_providers.secrets import SecretStore
+from archon.modules.knowledge import KnowledgeService
 from archon.settings import Settings
 
 
@@ -45,18 +50,31 @@ def build_services(settings: Settings) -> Services:
         base_url=config.providers[emb.provider].base_url,
     )
     engine = make_engine(settings.env.database_url.get_secret_value())
+    sessions = make_session_factory(engine)
     conversations: ConversationRepository = (
         InMemoryConversationRepository()
         if settings.env.archon_history == "memory"
-        else SqlConversationRepository(make_session_factory(engine))
+        else SqlConversationRepository(sessions)
     )
+    knowledge_repo: KnowledgeRepository
+    if settings.env.archon_knowledge_store == "memory":
+        knowledge_repo = InMemoryKnowledgeRepository()
+    else:
+        if embedder.dimensions != EMBEDDING_DIMENSIONS:
+            raise ValueError(
+                f"embeddings.dimensions is {embedder.dimensions} but knowledge_chunks stores "
+                f"{EMBEDDING_DIMENSIONS}; changing it needs a re-embedding migration"
+            )
+        knowledge_repo = PostgresKnowledgeRepository(sessions)
+    knowledge = KnowledgeService(knowledge_repo, embedder, settings.knowledge)
 
     return Services(
         settings=settings,
         providers=manager,
-        pipeline=ArchonPipeline(manager, EventBus(), conversations),
+        pipeline=ArchonPipeline(manager, EventBus(), conversations, knowledge),
         embedder=embedder,
         conversations=conversations,
+        knowledge=knowledge,
         secrets=secrets,
         database_reachable=lambda: is_reachable(engine),
     )

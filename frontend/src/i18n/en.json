@@ -30,5 +30,6 @@
   "settings.save": "Save",
   "placeholder.soon": "Arrives in {phase}.",
   "placeholder.knowledge": "The knowledge base is not built yet.",
+  "chat.sources": "Used knowledge:",
   "placeholder.approvals": "Actions waiting for your approval will appear here. Not built yet."
 }
