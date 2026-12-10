@@ -12,6 +12,8 @@ class _Strict(BaseModel):
 class TtsConfig(_Strict):
     # Becomes a file name, so no path characters.
     voice: str = Field(pattern=r"^[A-Za-z]{2}_[A-Z]{2}-[A-Za-z0-9_]+-[a-z_]+$")
+    # Which speaker, for voices that hold several. None means the first.
+    speaker: str | None = None
 
 
 class SttConfig(_Strict):

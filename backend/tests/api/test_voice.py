@@ -1,6 +1,9 @@
 import io
+import wave
 from pathlib import Path
+from types import SimpleNamespace
 
+import piper_tts
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
@@ -107,3 +110,25 @@ def test_long_replies_are_cut_at_a_sentence() -> None:
     spoken = speakable("This is a sentence. " * 300)
     assert len(spoken) < MAX_SPOKEN_CHARS + 40
     assert spoken.endswith("sentence. The rest is on screen.")
+
+
+@pytest.mark.parametrize(("speaker", "expected"), [("obadiah", 2), (None, None)])
+def test_piper_uses_the_configured_speaker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, speaker: str | None, expected: int | None
+) -> None:
+    used: list[int | None] = []
+
+    class Voice:
+        config = SimpleNamespace(speaker_id_map={"prudence": 0, "obadiah": 2})
+
+        def synthesize_wav(self, text: str, out: wave.Wave_write, syn_config: object) -> None:
+            used.append(getattr(syn_config, "speaker_id", None))
+            out.setparams((1, 2, 22050, 0, "NONE", ""))
+
+    monkeypatch.setattr(piper_tts.PiperVoice, "load", lambda _path: Voice())
+    model = tmp_path / "voice.onnx"
+    model.touch()
+    PiperSpeech(model, speaker).synthesize("hi")
+    assert used == [expected]
+    with pytest.raises(SpeechUnavailable, match="no speaker 'nobody'"):
+        PiperSpeech(model, "nobody").synthesize("hi")

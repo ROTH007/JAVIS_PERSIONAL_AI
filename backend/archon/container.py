@@ -89,7 +89,7 @@ def build_services(
 
     return Services(
         settings=settings,
-        tts=PiperSpeech(models_dir / "piper" / f"{voice.tts.voice}.onnx"),
+        tts=PiperSpeech(models_dir / "piper" / f"{voice.tts.voice}.onnx", voice.tts.speaker),
         stt=WhisperTranscriber(
             models_dir / "whisper" / voice.stt.model,
             compute_type=voice.stt.compute_type,

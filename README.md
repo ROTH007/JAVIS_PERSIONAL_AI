@@ -87,7 +87,7 @@ a trust status and an access level, and every change is versioned and logged.
 
 The home page shows live system readings, provider status, knowledge counts, quick actions,
 recent activity and a command bar that starts a new chat. Readings are sampled every 15 seconds
-while the tab is visible. GPU and voice input are shown as unavailable: they are not built.
+while the tab is visible. The GPU reading is shown as unavailable: it is not built.
 
 ## Voice
 
@@ -103,8 +103,9 @@ backend\.venv\Scripts\python.exe scripts\download_voice_models.py
 - **Listen:** replies are read aloud with Piper. The speaker button on the Chat page mutes it.
 
 Audio is never saved or sent anywhere. Voice and speech model are set in `config/voice.yaml`.
-Licences: Piper is GPL-3.0; the default voice (`en_GB-northern_english_male-medium`) is trained
-on [OpenSLR 83](https://www.openslr.org/83/) data, CC BY-SA 4.0.
+Licences: Piper is GPL-3.0; the default voice (`en_GB-semaine-medium`, speaker `obadiah`) is
+trained on [SEMAINE](https://github.com/marytts/dfki-semaine-data) data, CC BY-NC-SA 4.0, so it is
+for non-commercial use only.
 
 ## Time and weather
 
@@ -164,4 +165,4 @@ See [docs/architecture.md](docs/architecture.md).
   the redactor exists.**
 - Persisting preferences and the API key (in memory only; lost on restart)
 - Authentication (single local user stub), Khmer UI strings
-- Voice, vision, automation
+- Vision, automation, wake-word listening
