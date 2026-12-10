@@ -50,7 +50,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 
   <section class="flex h-full min-h-0">
     <div class="flex min-w-0 flex-1 flex-col">
       <header class="border-b border-surface-line px-8 pt-6">
-        <h1 class="text-2xl font-semibold text-slate-100">Knowledge Base</h1>
+        <h1 class="page-title">Knowledge Base</h1>
         <p class="mt-1 text-sm text-slate-400">
           What ARCHON knows, where it came from, and how far to trust it. Only Trusted and User-provided
           knowledge reaches the chat; Restricted never does.
@@ -119,7 +119,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 
           <li
             v-for="h in store.hits"
             :key="h.chunk_id"
-            class="cursor-pointer rounded-lg border border-surface-line bg-surface-raised p-4 hover:border-accent-strong"
+            class="cursor-pointer panel p-4 hover:border-accent-strong"
             @click="store.open(h.item_id)"
           >
             <div class="flex items-center justify-between gap-3">
@@ -172,7 +172,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 
         <article
           v-for="i in store.queue"
           :key="i.id"
-          class="mb-3 flex items-center justify-between gap-4 rounded-lg border border-surface-line bg-surface-raised p-4"
+          class="mb-3 flex items-center justify-between gap-4 panel p-4"
         >
           <div class="min-w-0 cursor-pointer" @click="store.open(i.id)">
             <div class="font-medium text-slate-100">{{ i.title }}</div>

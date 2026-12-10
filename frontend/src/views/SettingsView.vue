@@ -17,12 +17,12 @@ async function save(id: string) {
 
 <template>
   <section class="mx-auto max-w-3xl space-y-4">
-    <h2 class="text-lg font-semibold">{{ t('settings.title') }}</h2>
+    <h2 class="page-title">{{ t('settings.title') }}</h2>
     <p v-if="store.error" role="alert" class="text-sm text-red-400">{{ store.error }}</p>
     <form
       v-for="secret in store.settings?.secrets ?? []"
       :key="secret.id"
-      class="space-y-2 rounded-lg border border-surface-line bg-surface-raised p-4"
+      class="space-y-2 panel p-4"
       @submit.prevent="save(secret.id)"
     >
       <label :for="secret.id" class="block font-medium">{{ t('settings.apiKey') }}</label>

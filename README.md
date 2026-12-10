@@ -83,6 +83,12 @@ a trust status and an access level, and every change is versioned and logged.
 - PostgreSQL tests: set `ARCHON_TEST_DATABASE_URL` to a migrated database and run
   `uv run pytest tests/integration` (they empty the knowledge tables).
 
+## Dashboard
+
+The home page shows live system readings, provider status, knowledge counts, quick actions,
+recent activity and a command bar that starts a new chat. Readings are sampled every 15 seconds
+while the tab is visible. GPU and voice input are shown as unavailable: they are not built.
+
 ## Laptop health check
 
 The **Status** page and `GET /api/v1/system/health` report processor, memory, disks, battery,

@@ -68,8 +68,8 @@ function submit() {
       <li
         v-for="(message, i) in chat.messages"
         :key="i"
-        class="rounded-lg border border-surface-line p-3"
-        :class="message.role === 'user' ? 'ml-12 bg-surface' : 'mr-12 bg-surface-raised'"
+        class="rounded-xl border border-surface-line p-3"
+        :class="message.role === 'user' ? 'ml-12 border-accent/40 bg-accent/10' : 'panel mr-12'"
         :data-role="message.role"
       >
         <p class="mb-1 text-xs text-accent">

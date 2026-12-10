@@ -18,6 +18,9 @@ const report = {
     { id: 'network', severity: 'ok', title: 'Network is connected', detail: '', suggestion: null },
   ],
   readings: {
+    cpu_percent: 10,
+    memory_percent: 50,
+    disks: [],
     top_cpu: [{ name: 'editor.exe', cpu_percent: 4, memory_mb: 100 }],
     top_memory: [{ name: 'browser.exe', cpu_percent: 1, memory_mb: 2048 }],
     unavailable: ['temperature'],
