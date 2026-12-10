@@ -9,6 +9,8 @@ const props = defineProps<{
   model: string | null
   /** System load shown on the core's band (CPU %), or null to idle. */
   load?: number | null
+  /** False pauses the ring's animation (a pop-up covers it). */
+  active?: boolean
 }>()
 
 /** The assistant's name, spelled out HUD style: ARCHON -> A.R.C.H.O.N. */
@@ -23,11 +25,24 @@ const color = computed(() => COLORS[props.state])
     <h1 class="sr-only">{{ t('dashboard.core') }}</h1>
     <div class="grid-bg pointer-events-none absolute inset-0" aria-hidden="true" />
     <div class="relative w-full max-w-md flex-1">
-      <HudRing :value="load ?? null" :color="color" :label="t('dashboard.core')">
-        <p class="callsign text-2xl font-bold tracking-[0.3em] text-sky-50 sm:text-3xl" data-testid="callsign">
+      <HudRing
+        :value="load ?? null"
+        :color="color"
+        :active="active !== false"
+        :label="t('dashboard.coreLoad', { n: load === null || load === undefined ? '—' : String(Math.round(load)) })"
+      >
+        <!-- Sized to the ring (cqw) so the name always fits inside the inner circle. -->
+        <p class="callsign font-bold tracking-[0.12em] text-sky-50" data-testid="callsign">
           {{ callsign }}
         </p>
-        <p class="mt-1 text-[10px] uppercase tracking-[0.3em] text-sky-300/80">{{ t('dashboard.core') }}</p>
+        <p class="sub mt-1 uppercase tracking-[0.25em] text-sky-300/80">{{ t('dashboard.core') }}</p>
+        <p class="sub mt-0.5 text-sky-200/70" data-testid="core-load">
+          {{
+            load === null || load === undefined
+              ? t('dashboard.coreLoadNone')
+              : t('dashboard.coreLoad', { n: String(Math.round(load)) })
+          }}
+        </p>
       </HudRing>
     </div>
     <p class="relative flex items-center gap-2 text-sm uppercase tracking-widest" data-testid="core-state">
@@ -47,9 +62,13 @@ const color = computed(() => COLORS[props.state])
 
 <style scoped>
 .callsign {
+  font-size: 3.7cqw;
   text-shadow:
     0 0 8px rgb(125 211 252 / 0.9),
     0 0 22px rgb(56 189 248 / 0.6);
+}
+.sub {
+  font-size: max(9px, 1.8cqw);
 }
 /* Faint blueprint grid behind the ring. */
 .grid-bg {

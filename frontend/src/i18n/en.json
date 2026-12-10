@@ -86,9 +86,11 @@
   "hud.title.gpu": "GPU",
   "hud.about.cpu": "How busy the processor is right now, and which programs use it most.",
   "hud.about.ram": "How much memory is in use, and which programs hold the most.",
-  "hud.about.disk": "How full each drive is. The outer band is the fullest drive; the thin amber arcs inside are the next three.",
+  "hud.about.disk": "How full each drive is. The outer band is the fullest drive; the thin inner arcs are the next three, coloured by how full they are.",
   "hud.about.gpu": "Graphics card usage.",
   "hud.topCpu": "Top programs by CPU",
   "hud.topRam": "Top programs by memory",
-  "hud.noReading": "No reading yet. ARCHON checks again every 15 seconds."
+  "hud.noReading": "No reading yet. ARCHON checks again every 15 seconds.",
+  "dashboard.coreLoad": "CPU load {n}%",
+  "dashboard.coreLoadNone": "CPU load —"
 }

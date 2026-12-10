@@ -57,7 +57,7 @@ const routes: Record<string, unknown> = {
   },
 }
 
-async function render() {
+async function render(attach = false) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: ['/', '/chat', '/status', '/knowledge', '/approvals', '/settings'].map((path) => ({
@@ -66,7 +66,10 @@ async function render() {
     })),
   })
   await router.push('/')
-  const wrapper = mount(DashboardView, { global: { plugins: [router] } })
+  const wrapper = mount(DashboardView, {
+    global: { plugins: [router] },
+    ...(attach ? { attachTo: document.body } : {}),
+  })
   await flushPromises()
   return { wrapper, router }
 }
@@ -158,5 +161,20 @@ describe('Dashboard', () => {
 
     await wrapper.get('[data-gauge=GPU]').trigger('click')
     expect(wrapper.get('[data-stat-detail=gpu]').text()).toContain('N/A')
+  })
+
+  it('labels the core ring with CPU load and keeps Tab inside a pop-up', async () => {
+    backend()
+    const { wrapper } = await render(true)
+    expect(wrapper.get('[data-testid=core-load]').text()).toBe('CPU load 12%')
+    await wrapper.get('[data-gauge=CPU]').trigger('click')
+    await flushPromises()
+    const close = wrapper.get('[data-testid=close-detail]').element as HTMLElement
+    close.focus()
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })
+    document.dispatchEvent(tab)
+    expect(tab.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(close)
+    wrapper.unmount()
   })
 })

@@ -12,12 +12,14 @@ const props = withDefaults(
     value: number | null
     color?: string
     accent?: string
-    secondary?: number[]
+    secondary?: { value: number; color: string }[]
     spin?: number
+    /** False pauses the animation, e.g. while a pop-up covers the ring. */
+    active?: boolean
     tilt?: boolean
     label: string
   }>(),
-  { color: '#38bdf8', accent: '#fbbf24', secondary: () => [], spin: 1, tilt: true },
+  { color: '#38bdf8', accent: '#fbbf24', secondary: () => [], spin: 1, tilt: true, active: true },
 )
 
 const host = ref<HTMLDivElement>()
@@ -25,7 +27,14 @@ const canvas = ref<HTMLCanvasElement>()
 const fallback = ref(false)
 let scene: HudRingScene | undefined
 let observer: ResizeObserver | undefined
+let visibility: IntersectionObserver | undefined
+let onScreen = true
 let unmounted = false
+
+/** Only draw while the ring is wanted, on screen, and the tab is visible. */
+function syncPaused() {
+  scene?.setPaused(!props.active || !onScreen || document.visibilityState === 'hidden')
+}
 
 onMounted(async () => {
   try {
@@ -52,11 +61,22 @@ onMounted(async () => {
     observer = new ResizeObserver(resize)
     observer.observe(host.value)
   }
+  if (typeof IntersectionObserver !== 'undefined' && host.value) {
+    visibility = new IntersectionObserver(([entry]) => {
+      onScreen = entry?.isIntersecting ?? true
+      syncPaused()
+    })
+    visibility.observe(host.value)
+  }
+  document.addEventListener('visibilitychange', syncPaused)
+  syncPaused()
 })
 
 onBeforeUnmount(() => {
   unmounted = true
   observer?.disconnect()
+  visibility?.disconnect()
+  document.removeEventListener('visibilitychange', syncPaused)
   scene?.dispose()
 })
 
@@ -68,8 +88,9 @@ watch(
   () => [props.color, props.accent] as const,
   ([c, a]) => scene?.setColors(c, a),
 )
+watch(() => props.active, syncPaused)
 watch(
-  () => props.secondary.join(','),
+  () => JSON.stringify(props.secondary),
   () => scene?.setSecondary(props.secondary),
 )
 
@@ -86,7 +107,7 @@ const CIRC = 2 * Math.PI * R
     :aria-valuenow="value ?? undefined"
     aria-valuemin="0"
     aria-valuemax="100"
-    :style="{ '--hud': color }"
+    :style="{ '--hud': color, containerType: 'inline-size' }"
   >
     <canvas v-show="!fallback" ref="canvas" class="absolute inset-0 size-full" />
     <svg v-if="fallback" viewBox="0 0 100 100" class="absolute inset-0 size-full" data-testid="hud-fallback">
@@ -112,8 +133,17 @@ const CIRC = 2 * Math.PI * R
 </template>
 
 <style scoped>
-.hud canvas,
+/* A static glow behind the canvas: a CSS filter on the animated canvas itself would be
+   recomputed every frame, which was most of the HUD's CPU cost. */
+.hud::before {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--hud) 22%, transparent) 0%, transparent 70%);
+  pointer-events: none;
+}
 .hud svg {
-  filter: drop-shadow(0 0 6px var(--hud)) drop-shadow(0 0 18px color-mix(in srgb, var(--hud) 45%, transparent));
+  filter: drop-shadow(0 0 6px var(--hud));
 }
 </style>

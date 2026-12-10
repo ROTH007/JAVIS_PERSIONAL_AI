@@ -146,6 +146,7 @@ const actions: { label: MessageKey; icon: string; run: () => void }[] = [
           :state="coreState"
           :model="activeProvider?.models.main ?? null"
           :load="readings?.cpu_percent ?? null"
+          :active="!openStat"
         />
       </div>
 

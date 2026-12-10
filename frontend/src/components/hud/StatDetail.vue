@@ -37,7 +37,9 @@ const title = computed(() => t(`hud.title.${props.stat}`))
 const color = computed(() => levelColor(value.value))
 // Every other disk gets its own thin inner arc.
 const secondary = computed(() =>
-  props.stat === 'disk' ? disks.value.slice(1).map((d) => d.percent_used) : [],
+  props.stat === 'disk'
+    ? disks.value.slice(1).map((d) => ({ value: d.percent_used, color: levelColor(d.percent_used) }))
+    : [],
 )
 
 const processes = computed(() => {
@@ -73,8 +75,24 @@ const trace = computed(() => {
 
 const dialog = ref<HTMLElement>()
 let previous: Element | null = null
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
+  if (e.key !== 'Tab' || !dialog.value) return
+  // Keep keyboard focus inside the pop-up.
+  const items = [...dialog.value.querySelectorAll<HTMLElement>(FOCUSABLE)]
+  const first = items[0]
+  const last = items[items.length - 1]
+  if (!first || !last) {
+    e.preventDefault()
+    dialog.value.focus()
+  } else if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.value)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && (document.activeElement === last || !dialog.value.contains(document.activeElement))) {
+    e.preventDefault()
+    first.focus()
+  }
 }
 onMounted(() => {
   previous = document.activeElement
@@ -88,19 +106,24 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-[#020617]/80 p-4 backdrop-blur-sm" @click.self="emit('close')">
+  <!-- The overlay scrolls, and the dialog centres with m-auto, so short windows can reach every part. -->
+  <div
+    class="fixed inset-0 z-50 flex overflow-y-auto bg-[#020617]/90 p-4"
+    data-testid="detail-overlay"
+    @click.self="emit('close')"
+  >
     <section
       ref="dialog"
       role="dialog"
       aria-modal="true"
       :aria-label="title"
       tabindex="-1"
-      class="panel hud-pop relative grid w-full max-w-3xl gap-6 p-6 outline-none md:grid-cols-[1.1fr_1fr]"
+      class="panel hud-pop relative m-auto grid w-full max-w-3xl gap-6 p-6 outline-none md:grid-cols-[1.1fr_1fr]"
       :data-stat-detail="stat"
     >
       <button
         type="button"
-        class="absolute right-3 top-3 rounded-full px-2 text-lg text-slate-400 hover:text-accent"
+        class="sticky top-0 z-10 col-span-full -mb-6 justify-self-end rounded-full px-2 text-lg text-slate-400 hover:text-accent md:absolute md:right-3 md:top-3 md:mb-0"
         :aria-label="t('hud.close')"
         data-testid="close-detail"
         @click="emit('close')"
@@ -108,7 +131,8 @@ onBeforeUnmount(() => {
         ×
       </button>
 
-      <div class="relative">
+      <!-- Never taller than most of the window, so the details stay in view. -->
+      <div class="relative mx-auto w-full max-w-[min(100%,60vh)]">
         <HudRing :value="value" :color="color" :secondary="secondary" :label="title">
           <p class="hud-glow text-4xl font-bold text-sky-50" data-testid="detail-value">
             {{ value === null ? t('dashboard.na') : `${Math.round(value)}%` }}

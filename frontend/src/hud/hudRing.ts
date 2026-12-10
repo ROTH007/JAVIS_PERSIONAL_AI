@@ -35,8 +35,8 @@ export interface HudOptions {
   color?: string
   /** Second colour for the sweep arc and markers. */
   accent?: string
-  /** Extra values (0-100) drawn as thin inner arcs. */
-  secondary?: number[]
+  /** Extra values (0-100) drawn as thin inner arcs, each in its own colour. */
+  secondary?: { value: number; color: string }[]
   /** Rotation speed multiplier; 0 freezes the dial. */
   spin?: number
   /** Tilt the ring back a little so it reads as 3D. */
@@ -44,6 +44,8 @@ export interface HudOptions {
 }
 
 const SEGMENTS = 56
+/** Frame cap: the HUD moves slowly, so 30 fps looks the same and costs about half. */
+const FRAME_MS = 1000 / 30
 const TAU = Math.PI * 2
 const START = Math.PI / 2 // the band fills clockwise from 12 o'clock
 
@@ -115,15 +117,19 @@ export class HudRing {
   private frame = 0
   private started = performance.now()
   private readonly still = reducedMotion()
+  private paused = false
+  private lastFrame = 0
+  private readonly bandColor = new Color()
   private opts: Required<Omit<HudOptions, 'value' | 'secondary'>>
 
   constructor(canvas: HTMLCanvasElement, options: HudOptions) {
     // Throws when WebGL is unavailable; the component catches it and shows a flat fallback.
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     this.opts = { color: '#38bdf8', accent: '#fbbf24', spin: 1, tilt: true, ...strip(options) }
     this.idle = options.value === null
     this.target = clamp(options.value)
+    this.bandColor.set(this.opts.color)
     this.camera.position.set(0, 0, 4.6)
     this.scene.add(this.root)
     this.build()
@@ -148,7 +154,7 @@ export class HudRing {
   }
 
   private build() {
-    const { color, accent } = this.opts
+    const { color } = this.opts
     // Outer frame and four bracket arcs.
     this.root.add(circle(1.02, this.track(lineMaterial(color, 0.35), 'main')))
     const brackets = new Group()
@@ -169,8 +175,9 @@ export class HudRing {
     }
     // Amber sweep arc with an end cap, rotating against the dial.
     const sweep = new Group()
-    sweep.add(arc(0.64, 0.665, 0, 1.1, this.track(material(accent, 0.85), 'accent')))
-    sweep.add(arc(0.6, 0.665, 1.1, 0.05, this.track(material(accent, 0.95), 'accent')))
+    // Decorative, so it uses the main colour: amber is kept for data.
+    sweep.add(arc(0.64, 0.665, 0, 1.1, this.track(material(color, 0.4), 'main')))
+    sweep.add(arc(0.6, 0.665, 1.1, 0.05, this.track(material(color, 0.6), 'main')))
     this.spin(sweep, 0.35)
     // Dashed and dotted inner rings.
     const dashes = new Group()
@@ -194,13 +201,16 @@ export class HudRing {
   }
 
   setColors(color?: string, accent?: string) {
-    if (color) this.opts.color = color
+    if (color) {
+      this.opts.color = color
+      this.bandColor.set(color)
+    }
     if (accent) this.opts.accent = accent
     for (const { mat, role } of this.colorables) mat.color.set(role === 'main' ? this.opts.color : this.opts.accent)
     if (this.still) this.render(performance.now())
   }
 
-  setSecondary(values: number[]) {
+  setSecondary(values: { value: number; color: string }[]) {
     this.root.remove(this.secondaryGroup)
     this.secondaryGroup.traverse((o) => {
       if (o instanceof Mesh) {
@@ -210,10 +220,10 @@ export class HudRing {
     })
     this.secondaryGroup = new Group()
     // Up to three thin arcs between the dashed ring and the sweep, clear of the centre text.
-    values.slice(0, 3).forEach((v, i) => {
+    values.slice(0, 3).forEach(({ value, color }, i) => {
       const r = 0.625 - i * 0.02
-      const mat = material(this.opts.accent, 0.8)
-      this.secondaryGroup.add(arc(r - 0.01, r, START - clamp(v) * TAU, clamp(v) * TAU, mat))
+      const v = clamp(value)
+      if (v > 0) this.secondaryGroup.add(arc(r - 0.01, r, START - v * TAU, v * TAU, material(color, 0.85)))
       this.secondaryGroup.add(arc(r - 0.01, r, 0, TAU, material(this.opts.color, 0.08)))
     })
     this.root.add(this.secondaryGroup)
@@ -229,8 +239,20 @@ export class HudRing {
     if (this.still) this.render(performance.now())
   }
 
+  /** Stop drawing while hidden or covered; resume where it left off. */
+  setPaused(paused: boolean) {
+    if (paused === this.paused) return
+    this.paused = paused
+    cancelAnimationFrame(this.frame)
+    if (!paused && !this.still) this.frame = requestAnimationFrame(this.loop)
+  }
+
   private loop(now: number) {
-    this.render(now)
+    if (this.paused) return
+    if (now - this.lastFrame >= FRAME_MS - 1) {
+      this.lastFrame = now
+      this.render(now)
+    }
     if (!this.still) this.frame = requestAnimationFrame(this.loop)
   }
 
@@ -244,15 +266,16 @@ export class HudRing {
     } else {
       this.root.rotation.x = this.opts.tilt ? -0.3 : 0
     }
-    // With no reading the band breathes at a third, otherwise it eases to the value.
-    const goal = this.idle ? 0.33 + Math.sin(t * 1.2) * 0.04 * motion : this.target
-    this.shown = this.still ? goal : this.shown + (goal - this.shown) * 0.06
+    // With no reading the band stays empty (a faint shimmer shows it is alive);
+    // otherwise it eases to the value.
+    const goal = this.idle ? 0 : this.target
+    this.shown = this.still ? goal : this.shown + (goal - this.shown) * 0.12
     const lit = this.shown * SEGMENTS
-    const color = new Color(this.opts.color)
+    const shimmer = this.idle ? 0.04 + 0.03 * Math.sin(t * 1.5) * motion : 0
     this.band.forEach((seg, i) => {
       const on = Math.min(1, Math.max(0, lit - i))
-      seg.material.color.copy(color)
-      seg.material.opacity = 0.1 + on * (this.idle ? 0.45 : 0.85)
+      seg.material.color.copy(this.bandColor)
+      seg.material.opacity = 0.08 + shimmer + on * 0.85
     })
     const angle = START - this.shown * TAU
     this.marker.rotation.z = angle
