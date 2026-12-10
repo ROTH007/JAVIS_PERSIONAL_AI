@@ -164,3 +164,12 @@ def test_unrelated_vector_matches_are_dropped(svc: KnowledgeService) -> None:
     svc.add(_new("Flask", "blueprints group routes", source_type="project"))
     assert [h.title for h in svc.search("espresso")] == ["Coffee"]
     assert svc.search("completely different words") == []
+
+
+def test_empty_knowledge_base_never_calls_the_embedder(
+    svc: KnowledgeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(svc.embedder, "embed", lambda texts: calls.append(texts) or [[0.0] * 1024])
+    assert svc.context_for("good evening") == []
+    assert calls == []

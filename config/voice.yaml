@@ -1,8 +1,14 @@
 # Speech runs entirely on this machine. After changing a model here, run
 # scripts/download_voice_models.py and restart the backend.
 tts:
-  voice: en_GB-semaine-medium   # Piper voice: https://rhasspy.github.io/piper-samples/
-  speaker: obadiah              # only for voices with several speakers; otherwise remove
+  engine: kokoro             # kokoro or piper
+  preload: true              # load the voice at startup (about 450 MB, even while muted)
+  kokoro:
+    voice: bm_daniel         # British male; bm_george, bm_fable, bm_lewis also installed
+    speed: 0.95              # 0.5 to 2.0
+  piper:                     # used if Kokoro cannot run, or when engine is piper
+    voice: en_GB-semaine-medium
+    speaker: obadiah         # only for voices with several speakers; otherwise remove
 stt:
   model: base.en             # faster-whisper size: tiny.en, base.en, small.en
   compute_type: int8         # smallest and fastest on CPU

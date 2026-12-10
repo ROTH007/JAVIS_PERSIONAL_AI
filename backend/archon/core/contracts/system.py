@@ -72,6 +72,7 @@ class HealthReport(BaseModel):
     overall: Severity
     findings: list[Finding]
     readings: SystemSnapshot
+    summary: str = ""  # a few sentences suited to being read aloud
 
 
 @runtime_checkable

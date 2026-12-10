@@ -14,13 +14,16 @@ class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
 
 
-@bp.post("/speak")
-def speak() -> Response:
+def _requested_text() -> str:
     try:
-        body = SpeakRequest.model_validate(request.get_json(silent=True))
+        return SpeakRequest.model_validate(request.get_json(silent=True)).text
     except ValidationError:
         abort(400, 'body must be JSON: {"text": "..."}')
-    text = speakable(body.text)
+
+
+@bp.post("/speak")
+def speak() -> Response:
+    text = speakable(_requested_text())
     if not text:
         return Response(status=204)
     try:

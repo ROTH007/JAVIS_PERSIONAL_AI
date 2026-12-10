@@ -90,6 +90,10 @@ watch(
 )
 watch(() => props.active, syncPaused)
 watch(
+  () => props.spin,
+  (speed) => scene?.setSpin(speed),
+)
+watch(
   () => JSON.stringify(props.secondary),
   () => scene?.setSecondary(props.secondary),
 )

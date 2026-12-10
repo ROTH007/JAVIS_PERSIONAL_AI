@@ -211,3 +211,23 @@ def test_weather_location_needs_all_three_values(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("WEATHER_LONGITUDE", "2.5")
     location = load_settings(env_file=None).weather_location()
     assert location is not None and location.name == "Testville"
+
+
+@pytest.mark.parametrize(
+    ("text", "offered"),
+    [("good evening", False), ("explain what RAM is", False), ("how long until Friday?", True)],
+)
+def test_clock_tool_is_only_offered_when_time_comes_up(
+    monkeypatch: pytest.MonkeyPatch, text: str, offered: bool
+) -> None:
+    provider = FakeProvider()
+    seen: list[object] = []
+    chat = provider.chat
+
+    def spy(messages, *, model, tools=None, **rest):  # type: ignore[no-untyped-def]
+        seen.append(tools)
+        return chat(messages, model=model, tools=tools, **rest)
+
+    monkeypatch.setattr(provider, "chat", spy)
+    _pipeline(provider).run(text)
+    assert bool(seen[0]) is offered

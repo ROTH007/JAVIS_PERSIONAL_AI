@@ -160,8 +160,14 @@ class ArchonPipeline:
         )
 
     def _tools_for(self, ctx: PipelineContext) -> list[dict[str, Any]] | None:
-        """Only ordinary chat is offered the clock; other intents already have their data."""
-        return [tool_schema(CLOCK_TOOL)] if ctx.intent == "chat" else None
+        """The clock, for ordinary chat that seems to involve time.
+
+        Offering it on every message cost seconds per reply: the model has to read its
+        description first. Other intents already have their data.
+        """
+        if ctx.intent != "chat" or not self._intents.mentions_time(ctx.messages[-1].content):
+            return None
+        return [tool_schema(CLOCK_TOOL)]
 
     def _add_note(self, ctx: PipelineContext, note: str) -> None:
         system = ctx.messages[0]

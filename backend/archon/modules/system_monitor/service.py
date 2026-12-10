@@ -4,10 +4,18 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from archon.core.contracts.system import HealthReport, Severity, SystemProbe
-from archon.modules.system_monitor.rules import evaluate
+from archon.core.contracts.system import (
+    Finding,
+    HealthReport,
+    ProcessReading,
+    Severity,
+    SystemProbe,
+    SystemSnapshot,
+)
+from archon.modules.system_monitor.rules import closable, evaluate
 
 MAX_NAME_LENGTH = 40
+MAX_SPOKEN_ISSUES = 3
 
 
 class SystemMonitor:
@@ -22,13 +30,55 @@ class SystemMonitor:
         findings = evaluate(snapshot)
         overall: Severity = findings[0].severity if findings else "ok"
         return HealthReport(
-            checked_at=self._clock(), overall=overall, findings=findings, readings=snapshot
+            checked_at=self._clock(),
+            overall=overall,
+            findings=findings,
+            readings=snapshot,
+            summary=spoken_summary(findings, snapshot),
         )
 
 
 def _safe(name: str) -> str:
     """Process names are chosen by whoever wrote the program: keep them short and plain."""
     return re.sub(r"[^\w .+\-()]", "", name)[:MAX_NAME_LENGTH]
+
+
+def _heaviest(processes: list[ProcessReading]) -> str:
+    """ " chrome is using the most.", or nothing if only parts of Windows are listed."""
+    candidates = closable(processes)
+    if not candidates:
+        return ""
+    return f" {_safe(candidates[0].name.removesuffix('.exe'))} is using the most."
+
+
+def spoken_summary(findings: list[Finding], snapshot: SystemSnapshot) -> str:
+    """Processor, battery, then whatever is flagged. Written to be heard, so it stays short."""
+    flagged = {f.id for f in findings if f.severity != "ok"}
+    said = []
+    if snapshot.cpu_percent is not None:
+        line = f"Processor at {snapshot.cpu_percent:.0f} percent"
+        if "cpu" in flagged:
+            line += f", which is high.{_heaviest(snapshot.top_cpu)}".removesuffix(".")
+        said.append(f"{line}.")
+    if snapshot.battery is not None:
+        power = "plugged in" if snapshot.battery.plugged_in else "on battery power"
+        said.append(f"Battery at {snapshot.battery.percent:.0f} percent, {power}.")
+        if "battery-charge" in flagged:
+            said.append("Please plug in the charger.")
+
+    issues = [f for f in findings if f.severity != "ok" and f.id not in ("cpu", "battery-charge")]
+    if issues:
+        count = len(issues)
+        number = {1: "One thing needs", 2: "Two things need", 3: "Three things need"}
+        said.append(f"{number.get(count, f'{count} things need')} your attention.")
+        for finding in issues[:MAX_SPOKEN_ISSUES]:
+            extra = _heaviest(snapshot.top_memory) if finding.id == "memory" else ""
+            said.append(f"{finding.title}.{extra}")
+        if count > MAX_SPOKEN_ISSUES:
+            said.append("Ask me to check your laptop to hear the rest.")
+    elif not flagged:
+        said.append("Everything looks normal.")
+    return " ".join(said)
 
 
 def describe_for_model(report: HealthReport) -> str:

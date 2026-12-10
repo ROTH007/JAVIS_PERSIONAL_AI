@@ -1,5 +1,7 @@
 """The only place that wires concrete adapters to contracts."""
 
+from pathlib import Path
+
 from archon.adapters.db.conversations import SqlConversationRepository
 from archon.adapters.db.knowledge_repo import PostgresKnowledgeRepository
 from archon.adapters.db.memory_conversations import InMemoryConversationRepository
@@ -9,12 +11,15 @@ from archon.adapters.db.session import is_reachable, make_engine, make_session_f
 from archon.adapters.embeddings import build_embedder
 from archon.adapters.llm import build_llm_provider
 from archon.adapters.os.psutil_probe import PsutilSystemProbe
+from archon.adapters.speech.fallback import FallbackSpeech
+from archon.adapters.speech.kokoro_voice import KokoroSpeech
 from archon.adapters.speech.piper_voice import PiperSpeech
 from archon.adapters.speech.whisper import WhisperTranscriber
 from archon.adapters.weather.open_meteo import OpenMeteoWeather
 from archon.api.deps import Services
 from archon.core.contracts.conversations import ConversationRepository
 from archon.core.contracts.knowledge import KnowledgeRepository
+from archon.core.contracts.speech import TextToSpeech
 from archon.core.contracts.system import SystemProbe
 from archon.core.contracts.weather import WeatherSource
 from archon.core.events import EventBus
@@ -23,7 +28,18 @@ from archon.modules.ai_providers.manager import ProviderManager
 from archon.modules.ai_providers.secrets import SecretStore
 from archon.modules.knowledge import KnowledgeService
 from archon.modules.system_monitor import SystemMonitor
+from archon.modules.voice.config import TtsConfig
 from archon.settings import Settings
+
+
+def _build_tts(config: TtsConfig, models_dir: Path) -> TextToSpeech:
+    piper = PiperSpeech(models_dir / "piper" / f"{config.piper.voice}.onnx", config.piper.speaker)
+    if config.engine == "piper":
+        return piper
+    kokoro = KokoroSpeech(
+        models_dir / "kokoro", voice=config.kokoro.voice, speed=config.kokoro.speed
+    )
+    return FallbackSpeech(kokoro, piper)
 
 
 def build_services(
@@ -89,7 +105,7 @@ def build_services(
 
     return Services(
         settings=settings,
-        tts=PiperSpeech(models_dir / "piper" / f"{voice.tts.voice}.onnx", voice.tts.speaker),
+        tts=_build_tts(voice.tts, models_dir),
         stt=WhisperTranscriber(
             models_dir / "whisper" / voice.stt.model,
             compute_type=voice.stt.compute_type,
