@@ -1,0 +1,47 @@
+# ARCHON AI provider configuration.
+# Model IDs live here, never in code. Benchmark before changing defaults (see evaluation/).
+
+cloud_enabled: false          # Claude is never called unless this is true
+default_provider: ollama
+
+providers:
+  ollama:
+    kind: local
+    enabled: true
+    base_url: http://127.0.0.1:11434
+    timeout_s: 120
+  claude:
+    kind: cloud
+    enabled: true             # still gated by cloud_enabled + API key present
+    api_key_env: ANTHROPIC_API_KEY
+    timeout_s: 60
+  fake:
+    kind: local
+    enabled: false            # tests and offline dev only (ARCHON_PROVIDER_OVERRIDE=fake)
+
+models:                       # role -> model
+  ollama:
+    router:  "CHANGE_ME_small_model"
+    main:    "CHANGE_ME_main_model"
+    coding:  "CHANGE_ME_coding_model"
+    embed:   "qwen3-embedding:0.6b"
+  claude:
+    fast:    "claude-haiku-5-5"
+    main:    "claude-sonnet-5-5"
+    deep:    "claude-opus-5-5"
+  fake:
+    main:    "fake-main"
+    embed:   "fake-embed"
+
+embeddings:
+  provider: ollama
+  model_role: embed
+  dimensions: 1024
+
+routing:                      # task_type -> ordered [provider, model_role]
+  intent:    [[ollama, router]]
+  chat:      [[ollama, main],   [claude, fast]]
+  planning:  [[ollama, main],   [claude, main]]
+  coding:    [[ollama, coding], [claude, main]]
+  reasoning: [[claude, deep],   [ollama, main]]
+  embedding: [[ollama, embed]]   # never cloud
